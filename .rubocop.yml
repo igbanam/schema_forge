@@ -4,6 +4,7 @@ AllCops:
   Exclude:
     - 'tmp/**/*'
     - 'crucible_out/**/*'
+    - 'test/fixtures/ruby/**/*'
 
 Style/StringLiterals:
   EnforcedStyle: double_quotes
