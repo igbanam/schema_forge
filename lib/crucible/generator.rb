@@ -167,7 +167,8 @@ module Crucible
 
       element_fields = collect_element_fields(complex_type)
       attr_fields    = complex_type.attributes.map { |a| build_attr_field(a) }
-      fields         = attr_fields + element_fields
+      value_fields   = simple_content_value_fields(complex_type)
+      fields         = attr_fields + value_fields + element_fields
 
       choice_field_names = collect_choice_field_names(complex_type)
 
@@ -217,11 +218,35 @@ module Crucible
       out << "  # #{complex_type.doc[:documentation]}\n" if complex_type.doc[:documentation]
     end
 
+    def simple_content_extension?(complex_type)
+      complex_type.derivation == :extension && complex_type.base && complex_type.content.nil?
+    end
+
+    def simple_content_value_fields(complex_type)
+      return [] unless simple_content_extension?(complex_type)
+
+      ruby_type = BuiltinTypes.ruby_type_for(complex_type.base.namespace, complex_type.base.local_name) ||
+                  Naming.pascal_case(complex_type.base.local_name)
+      [{
+        name: "value",
+        ruby_type: ruby_type,
+        list: false,
+        optional: false,
+        source: :element,
+        min_occurs: 1,
+        max_occurs: 1
+      }]
+    end
+
     def collect_element_fields(complex_type)
       case complex_type.content
       when Schema::Sequence
         repeating = repeating?(complex_type.content)
-        complex_type.content.items.flat_map { |item| element_field_for(item, sequence_repeats: repeating) }
+        seq_min   = complex_type.content.min_occurs
+        seq_max   = complex_type.content.max_occurs
+        complex_type.content.items.flat_map do |item|
+          element_field_for(item, sequence_repeats: repeating, seq_min: seq_min, seq_max: seq_max)
+        end
       when Schema::Choice
         repeating = repeating?(complex_type.content)
         choice_optional = !repeating
@@ -237,24 +262,45 @@ module Crucible
       content.max_occurs == :unbounded || (content.max_occurs.is_a?(Integer) && content.max_occurs > 1)
     end
 
-    def element_field_for(particle, sequence_repeats:, choice_optional: false)
+    def element_field_for(particle, sequence_repeats:, choice_optional: false, seq_min: nil, seq_max: nil)
       case particle
       when Schema::Element
-        list = list_element?(particle, sequence_repeats)
-        optional = choice_optional || (particle.min_occurs.zero? && !list)
-        [{
-          name: Naming.snake_case(particle.name),
-          ruby_type: ruby_type_for_ref(particle.type_ref),
-          list: list,
-          optional: optional,
-          source: :element,
-          min_occurs: particle.min_occurs,
-          max_occurs: particle.max_occurs
-        }]
+        element_fields_for_element(particle, sequence_repeats, choice_optional, seq_min, seq_max)
+      when Schema::Choice
+        element_fields_for_choice(particle)
       when Schema::Any
         [{ name: "any", ruby_type: nil, list: false, optional: true, source: :any, min_occurs: 0, max_occurs: 1 }]
       else
         []
+      end
+    end
+
+    def element_fields_for_element(particle, sequence_repeats, choice_optional, seq_min, seq_max)
+      list = list_element?(particle, sequence_repeats)
+      optional = choice_optional || (particle.min_occurs.zero? && !list)
+      eff_min = list && !seq_min.nil? ? seq_min : particle.min_occurs
+      eff_max = list && !seq_max.nil? ? seq_max : particle.max_occurs
+      [{
+        name: Naming.snake_case(particle.name),
+        ruby_type: ruby_type_for_ref(particle.type_ref),
+        list: list,
+        optional: optional,
+        source: :element,
+        min_occurs: eff_min,
+        max_occurs: eff_max
+      }]
+    end
+
+    def element_fields_for_choice(particle)
+      choice_repeating = repeating?(particle)
+      particle.items.flat_map do |item|
+        element_field_for(
+          item,
+          sequence_repeats: choice_repeating,
+          choice_optional: !choice_repeating,
+          seq_min: particle.min_occurs,
+          seq_max: particle.max_occurs
+        )
       end
     end
 

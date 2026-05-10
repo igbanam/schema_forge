@@ -17,17 +17,19 @@ module Schema
 
   # appinfo-myType2-appinfo
   # extends base64Binary
-  MyType2 = Data.define(:length_attr) do
-    def initialize(length_attr: nil)
+  MyType2 = Data.define(:length_attr, :value) do
+    def initialize(length_attr: nil, value:)
       raise ArgumentError, "MyType2#length_attr must be Integer or nil" unless length_attr.nil? || length_attr.is_a?(Integer)
+      raise ArgumentError, "MyType2#value must be a String" unless value.is_a?(String)
       super
     end
   end
 
   # extends date
-  MyType3 = Data.define(:length_attr) do
-    def initialize(length_attr: nil)
+  MyType3 = Data.define(:length_attr, :value) do
+    def initialize(length_attr: nil, value:)
       raise ArgumentError, "MyType3#length_attr must be Integer or nil" unless length_attr.nil? || length_attr.is_a?(Integer)
+      raise ArgumentError, "MyType3#value must be a String" unless value.is_a?(String)
       super
     end
   end
@@ -51,9 +53,10 @@ module Schema
   end
 
   # extends string
-  MyType7 = Data.define(:origin_attr) do
-    def initialize(origin_attr:)
+  MyType7 = Data.define(:origin_attr, :value) do
+    def initialize(origin_attr:, value:)
       raise ArgumentError, "MyType7#origin_attr must be a String" unless origin_attr.is_a?(String)
+      raise ArgumentError, "MyType7#value must be a String" unless value.is_a?(String)
       super
     end
   end
@@ -63,7 +66,6 @@ module Schema
       raise ArgumentError, "MyType8#title must be an Array" unless title.is_a?(Array)
       raise ArgumentError, "MyType8#title elements must be MyType4" unless title.all? { |e| e.is_a?(MyType4) }
       raise ArgumentError, "MyType8#title must have at least 1 element(s)" if title.size < 1
-      raise ArgumentError, "MyType8#title must have at most 1 element(s)" if title.size > 1
       super
     end
   end
@@ -73,7 +75,7 @@ module Schema
       raise ArgumentError, "MyType9#title must be an Array" unless title.is_a?(Array)
       raise ArgumentError, "MyType9#title elements must be MyType4" unless title.all? { |e| e.is_a?(MyType4) }
       raise ArgumentError, "MyType9#title must have at least 1 element(s)" if title.size < 1
-      raise ArgumentError, "MyType9#title must have at most 1 element(s)" if title.size > 1
+      raise ArgumentError, "MyType9#title must have at most 2 element(s)" if title.size > 2
       super
     end
   end
@@ -109,13 +111,17 @@ module Schema
   MyType6CodeAttr::VALUES = %w[value1 value2].freeze
 
   # extends MyType6
-  TopLevel = Data.define(:code_attr, :identifier_attr, :cost_attr, :last_updated_attr, :nested) do
-    def initialize(code_attr: nil, identifier_attr: nil, cost_attr: nil, last_updated_attr:, nested: nil)
+  TopLevel = Data.define(:code_attr, :identifier_attr, :cost_attr, :last_updated_attr, :nested, :my_type1, :my_type2) do
+    def initialize(code_attr: nil, identifier_attr: nil, cost_attr: nil, last_updated_attr:, nested: nil, my_type1: [], my_type2: [])
       raise ArgumentError, "TopLevel#code_attr must be a MyType6CodeAttr or nil" unless code_attr.nil? || code_attr.is_a?(MyType6CodeAttr)
       raise ArgumentError, "TopLevel#identifier_attr must be Integer or nil" unless identifier_attr.nil? || identifier_attr.is_a?(Integer)
       raise ArgumentError, "TopLevel#cost_attr must be a Float or nil" unless cost_attr.nil? || cost_attr.is_a?(Float)
       raise ArgumentError, "TopLevel#last_updated_attr must be a String" unless last_updated_attr.is_a?(String)
       raise ArgumentError, "TopLevel#nested must be a MyType7 or nil" unless nested.nil? || nested.is_a?(MyType7)
+      raise ArgumentError, "TopLevel#my_type1 must be an Array" unless my_type1.is_a?(Array)
+      raise ArgumentError, "TopLevel#my_type1 elements must be MyType1" unless my_type1.all? { |e| e.is_a?(MyType1) }
+      raise ArgumentError, "TopLevel#my_type2 must be an Array" unless my_type2.is_a?(Array)
+      raise ArgumentError, "TopLevel#my_type2 elements must be MyType2" unless my_type2.all? { |e| e.is_a?(MyType2) }
       super
     end
   end
