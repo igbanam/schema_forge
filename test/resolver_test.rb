@@ -67,4 +67,44 @@ class ResolverTest < Minitest::Test
 
     Crucible::Resolver.resolve(doc) # does not raise
   end
+
+  def test_promotes_anonymous_simple_type_in_attribute
+    str_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "string")
+    restriction = S::Restriction.new(base: str_ref, facets: { enumeration: %w[a b] })
+    inline = S::SimpleType.new(name: nil, anonymous: true, body: restriction, doc: nil)
+    attr = S::Attribute.new(name: "code", type_ref: nil, inline_type: inline,
+                            use: :optional, default: nil, fixed: nil, doc: nil)
+    parent = make_complex("MyType6", attributes: [attr])
+    doc = make_doc(types: [parent])
+
+    resolved = Crucible::Resolver.resolve(doc)
+    promoted = resolved.types.find { |t| t.name == "MyType6_CodeAttr" }
+    refute_nil promoted, "expected anonymous type promoted to MyType6_CodeAttr"
+    refute promoted.anonymous
+
+    new_attr = resolved.types.find { |t| t.name == "MyType6" }.attributes.first
+    assert_nil new_attr.inline_type
+    assert_equal "MyType6_CodeAttr", new_attr.type_ref.local_name
+  end
+
+  def test_promotes_anonymous_complex_type_in_top_level_element
+    int_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "int")
+    inline_attr = S::Attribute.new(name: "x", type_ref: int_ref, inline_type: nil,
+                                   use: :optional, default: nil, fixed: nil, doc: nil)
+    inline = S::ComplexType.new(name: nil, anonymous: true, base: nil, derivation: nil,
+                                attributes: [inline_attr], attribute_groups: [],
+                                content: nil, mixed: false, doc: nil)
+    el = S::Element.new(name: "TopLevel", type_ref: nil, inline_type: inline,
+                        min_occurs: 1, max_occurs: 1, nillable: false,
+                        default: nil, fixed: nil, doc: nil)
+    doc = make_doc(elements: [el])
+
+    resolved = Crucible::Resolver.resolve(doc)
+    promoted = resolved.types.find { |t| t.name == "TopLevel" }
+    refute_nil promoted
+    refute promoted.anonymous
+    new_el = resolved.elements.first
+    assert_nil new_el.inline_type
+    assert_equal "TopLevel", new_el.type_ref.local_name
+  end
 end
