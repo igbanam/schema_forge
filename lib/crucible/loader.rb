@@ -5,6 +5,8 @@ require "net/http"
 
 module Crucible
   class Loader
+    Accumulators = Struct.new(:types, :elements, :groups, :attribute_groups)
+
     def self.load(path_or_uri, fetch_remote: true)
       new(fetch_remote: fetch_remote).load(path_or_uri)
     end
@@ -33,33 +35,56 @@ module Crucible
     def merge_includes(doc, base)
       return doc if doc.nil?
 
-      merged_types            = doc.types.dup
-      merged_elements         = doc.elements.dup
-      merged_groups           = doc.groups.dup
-      merged_attribute_groups = doc.attribute_groups.dup
+      acc = Accumulators.new(
+        doc.types.dup,
+        doc.elements.dup,
+        doc.groups.dup,
+        doc.attribute_groups.dup
+      )
 
-      doc.includes.each do |inc|
+      apply_includes(doc.includes, base, acc)
+      apply_imports(doc.imports, base, acc)
+
+      Schema::Document.new(
+        target_namespace: doc.target_namespace,
+        namespaces: doc.namespaces,
+        types: acc.types,
+        elements: acc.elements,
+        groups: acc.groups,
+        attribute_groups: acc.attribute_groups,
+        imports: doc.imports.dup,
+        includes: []
+      )
+    end
+
+    def apply_includes(includes, base, acc)
+      includes.each do |inc|
         inc_path = resolve(base, inc.schema_location)
         included = load_one(inc_path)
         next if included.nil?
 
         included = merge_includes(included, base_for(inc_path))
-        merged_types.concat(included.types)
-        merged_elements.concat(included.elements)
-        merged_groups.concat(included.groups)
-        merged_attribute_groups.concat(included.attribute_groups)
+        acc.types.concat(included.types)
+        acc.elements.concat(included.elements)
+        acc.groups.concat(included.groups)
+        acc.attribute_groups.concat(included.attribute_groups)
       end
+    end
 
-      Schema::Document.new(
-        target_namespace: doc.target_namespace,
-        namespaces: doc.namespaces,
-        types: merged_types,
-        elements: merged_elements,
-        groups: merged_groups,
-        attribute_groups: merged_attribute_groups,
-        imports: doc.imports,
-        includes: []
-      )
+    def apply_imports(imports, base, acc)
+      imports.each do |imp|
+        next if imp.schema_location.nil? || imp.schema_location.empty?
+
+        imp_path = resolve(base, imp.schema_location)
+        imported = load_one(imp_path)
+        next if imported.nil?
+
+        imported = merge_includes(imported, base_for(imp_path))
+        acc.types.concat(imported.types)
+        acc.elements.concat(imported.elements)
+        acc.groups.concat(imported.groups)
+        acc.attribute_groups.concat(imported.attribute_groups)
+      end
     end
 
     def read(path_or_uri)
