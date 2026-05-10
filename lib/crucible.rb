@@ -6,6 +6,7 @@ require_relative "crucible/builtin_types"
 require_relative "crucible/schema"
 require_relative "crucible/parser"
 require_relative "crucible/loader"
+require_relative "crucible/resolver"
 
 module Crucible
 end
