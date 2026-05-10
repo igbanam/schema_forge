@@ -50,4 +50,13 @@ class GeneratorTest < Minitest::Test
     assert_includes out, "MyType1#value must be a String"
     assert_includes out, "MyType1#value length must be 10"
   end
+
+  def test_simple_type_with_enumeration_emits_constant
+    base = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "string")
+    body = S::Restriction.new(base: base, facets: { enumeration: %w[a b] })
+    out = Crucible::Generator.new(module_name: "Schema").emit(doc_with(make_simple("Status", body)))
+    assert_includes out, "Status = Data.define(:value)"
+    assert_includes out, "Status::VALUES = %w[a b].freeze"
+    assert_includes out, "Status::VALUES.include?(value)"
+  end
 end

@@ -63,16 +63,23 @@ module Crucible
       lines << "  #{type_name} = Data.define(:value) do\n"
       lines << "    def initialize(value:)\n"
       lines << type_check_line(type_name, base_ruby_type)
+      lines << enum_check_line(type_name) if facets[:enumeration]
       lines << emit_facet_validations(type_name, "value", facets)
       lines << "      super\n"
       lines << "    end\n"
       lines << "  end\n"
+      lines << "  #{type_name}::VALUES = %w[#{facets[:enumeration].join(' ')}].freeze\n" if facets[:enumeration]
       lines
     end
 
     def type_check_line(type_name, base_ruby_type)
       msg = "#{type_name}#value must be a #{base_ruby_type}"
       "      raise ArgumentError, \"#{msg}\" unless value.is_a?(#{base_ruby_type})\n"
+    end
+
+    def enum_check_line(type_name)
+      msg = "#{type_name}#value must be one of \#{#{type_name}::VALUES}"
+      "      raise ArgumentError, \"#{msg}\" unless #{type_name}::VALUES.include?(value)\n"
     end
 
     def emit_facet_validations(type_name, field, facets)
