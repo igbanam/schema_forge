@@ -118,4 +118,31 @@ class GeneratorTest < Minitest::Test
     assert_includes out, "def initialize(metadata: nil)"
     assert_includes out, "E#metadata must be a String or nil"
   end
+
+  def test_non_repeating_choice_emits_exactly_one_check
+    ct = make_complex("MyType11", content: S::Choice.new(
+      items: [
+        make_element("option1", local_type: "int"),
+        make_element("option2", local_type: "string")
+      ],
+      min_occurs: 1, max_occurs: 1
+    ))
+    out = Crucible::Generator.new(module_name: "Schema").emit(doc_with(ct))
+    assert_includes out, "exactly one of option1, option2"
+    assert_includes out, "def initialize(option1: nil, option2: nil)"
+  end
+
+  def test_repeating_choice_emits_parallel_arrays
+    ct = make_complex("R", content: S::Choice.new(
+      items: [
+        make_element("a", local_type: "string"),
+        make_element("b", local_type: "int")
+      ],
+      min_occurs: 0, max_occurs: :unbounded
+    ))
+    out = Crucible::Generator.new(module_name: "Schema").emit(doc_with(ct))
+    assert_includes out, "R = Data.define(:a, :b)"
+    assert_includes out, "def initialize(a: [], b: [])"
+    refute_includes out, "exactly one of"
+  end
 end

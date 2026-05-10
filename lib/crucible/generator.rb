@@ -167,16 +167,35 @@ module Crucible
       attr_fields    = complex_type.attributes.map { |a| build_attr_field(a) }
       fields         = attr_fields + element_fields
 
+      choice_field_names = collect_choice_field_names(complex_type)
+
       lines = +""
       lines << emit_complex_doc(complex_type)
-      lines << "  #{type_name} = Data.define(#{fields.map { |field| ":#{field[:name]}" }.join(', ')})"
+      lines << "  # choice: exactly one of #{choice_field_names.join(', ')}\n" if choice_field_names
+      lines << "  #{type_name} = Data.define(#{fields.map { |f| ":#{f[:name]}" }.join(', ')})"
       lines << " do\n"
       lines << "    def initialize(#{kwargs_for(fields)})\n"
-      fields.each { |field| lines << emit_field_validation(type_name, field) }
+      lines << emit_choice_validation(type_name, choice_field_names) if choice_field_names
+      fields.each { |f| lines << emit_field_validation(type_name, f) }
       lines << "      super\n"
       lines << "    end\n"
       lines << "  end\n"
       lines
+    end
+
+    def collect_choice_field_names(complex_type)
+      return nil unless complex_type.content.is_a?(Schema::Choice) && !repeating?(complex_type.content)
+
+      complex_type.content.items.filter_map { |i| Naming.snake_case(i.name) if i.is_a?(Schema::Element) }
+    end
+
+    def emit_choice_validation(type_name, choice_field_names)
+      names_array = "[#{choice_field_names.join(', ')}]"
+      msg = "#{type_name}: exactly one of #{choice_field_names.join(', ')} must be set"
+      out = +""
+      out << "      set = #{names_array}.count { |v| !v.nil? }\n"
+      out << "      raise ArgumentError, \"#{msg}\" unless set == 1\n"
+      out
     end
 
     def emit_complex_doc(complex_type)
@@ -202,7 +221,11 @@ module Crucible
         repeating = repeating?(complex_type.content)
         complex_type.content.items.flat_map { |item| element_field_for(item, sequence_repeats: repeating) }
       when Schema::Choice
-        complex_type.content.items.flat_map { |item| element_field_for(item, sequence_repeats: false) }
+        repeating = repeating?(complex_type.content)
+        choice_optional = !repeating
+        complex_type.content.items.flat_map do |item|
+          element_field_for(item, sequence_repeats: repeating, choice_optional: choice_optional)
+        end
       else
         []
       end
@@ -212,12 +235,11 @@ module Crucible
       content.max_occurs == :unbounded || (content.max_occurs.is_a?(Integer) && content.max_occurs > 1)
     end
 
-    def element_field_for(particle, sequence_repeats:)
+    def element_field_for(particle, sequence_repeats:, choice_optional: false)
       case particle
       when Schema::Element
-        list = sequence_repeats || particle.max_occurs == :unbounded ||
-               (particle.max_occurs.is_a?(Integer) && particle.max_occurs > 1)
-        optional = particle.min_occurs.zero? && !list
+        list = list_element?(particle, sequence_repeats)
+        optional = choice_optional || (particle.min_occurs.zero? && !list)
         [{
           name: Naming.snake_case(particle.name),
           ruby_type: ruby_type_for_ref(particle.type_ref),
@@ -232,6 +254,11 @@ module Crucible
       else
         []
       end
+    end
+
+    def list_element?(particle, sequence_repeats)
+      sequence_repeats || particle.max_occurs == :unbounded ||
+        (particle.max_occurs.is_a?(Integer) && particle.max_occurs > 1)
     end
 
     def build_attr_field(attr)
