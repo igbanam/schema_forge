@@ -15,6 +15,13 @@ class IntegrationTest < Minitest::Test
     assert_equal expected, actual, diff_msg(expected, actual)
   end
 
+  def test_generation_is_deterministic
+    input = File.join(FIXTURES, "xsd", "base64.xsd")
+    a = Crucible.generate_string(input: input, module_name: "Schema")
+    b = Crucible.generate_string(input: input, module_name: "Schema")
+    assert_equal a, b, "generator output should be byte-identical across runs"
+  end
+
   private
 
   def diff_msg(expected, actual)
