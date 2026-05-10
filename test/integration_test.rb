@@ -22,6 +22,17 @@ class IntegrationTest < Minitest::Test
     assert_equal a, b, "generator output should be byte-identical across runs"
   end
 
+  def test_generated_output_parses_as_valid_ruby
+    input = File.join(FIXTURES, "xsd", "base64.xsd")
+    src = Crucible.generate_string(input: input, module_name: "Schema")
+    Tempfile.create(["base64", ".rb"]) do |f|
+      f.write(src)
+      f.close
+      out = `ruby -c #{f.path} 2>&1`
+      assert_match(/Syntax OK/, out, out)
+    end
+  end
+
   private
 
   def diff_msg(expected, actual)
