@@ -1,0 +1,6 @@
+<schema xmlns="http://www.w3.org/2001/XMLSchema">
+  <include schemaLocation="included.xsd"/>
+  <complexType name="Main">
+    <attribute name="id" type="int"/>
+  </complexType>
+</schema>
