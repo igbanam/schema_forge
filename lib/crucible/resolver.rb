@@ -26,12 +26,122 @@ module Crucible
         imports: @doc.imports,
         includes: @doc.includes
       )
+      expand_groups_and_flatten_extensions
       @types_by_qname = build_index
       check_all_type_refs
       @doc
     end
 
     private
+
+    def index_groups
+      @doc.groups.to_h { |g| [[@target_ns, g.name], g] }
+    end
+
+    def index_attribute_groups
+      @doc.attribute_groups.to_h { |ag| [[@target_ns, ag.name], ag] }
+    end
+
+    def expand_groups_and_flatten_extensions
+      groups_idx = index_groups
+      ag_idx = index_attribute_groups
+
+      new_types = @doc.types.map { |t| expand_in_type(t, groups_idx, ag_idx) }
+      new_types = new_types.map { |t| flatten_extension(t, new_types, ag_idx) }
+
+      @doc = Schema::Document.new(
+        target_namespace: @doc.target_namespace,
+        namespaces: @doc.namespaces,
+        types: new_types,
+        elements: @doc.elements,
+        groups: @doc.groups,
+        attribute_groups: @doc.attribute_groups,
+        imports: @doc.imports,
+        includes: @doc.includes
+      )
+    end
+
+    def expand_in_type(type, groups_idx, ag_idx)
+      return type unless type.is_a?(Schema::ComplexType)
+
+      new_attributes = type.attributes + ag_refs_to_attributes(type.attribute_groups, ag_idx)
+      new_content = expand_groups_in_content(type.content, groups_idx)
+
+      Schema::ComplexType.new(
+        name: type.name, anonymous: type.anonymous, base: type.base, derivation: type.derivation,
+        attributes: new_attributes, attribute_groups: [],
+        content: new_content, mixed: type.mixed, doc: type.doc
+      )
+    end
+
+    def ag_refs_to_attributes(refs, ag_idx)
+      refs.flat_map do |ref|
+        ag = ag_idx[[ref.ref.namespace, ref.ref.local_name]]
+        raise ResolveError.new("unresolved attributeGroup ref: #{ref.ref.local_name}", source: nil) unless ag
+
+        ag.attributes + ag_refs_to_attributes(ag.attribute_groups, ag_idx)
+      end
+    end
+
+    def expand_groups_in_content(content, groups_idx)
+      case content
+      when Schema::Sequence
+        Schema::Sequence.new(items: content.items.flat_map do |i|
+          expand_particle(i, groups_idx)
+        end, min_occurs: content.min_occurs, max_occurs: content.max_occurs)
+      when Schema::Choice
+        Schema::Choice.new(items: content.items.flat_map do |i|
+          expand_particle(i, groups_idx)
+        end, min_occurs: content.min_occurs, max_occurs: content.max_occurs)
+      else
+        content
+      end
+    end
+
+    def expand_particle(particle, groups_idx)
+      case particle
+      when Schema::GroupRef
+        g = groups_idx[[particle.ref.namespace, particle.ref.local_name]]
+        raise ResolveError.new("unresolved group ref: #{particle.ref.local_name}", source: nil) unless g
+
+        case g.content
+        when Schema::Sequence, Schema::Choice then g.content.items
+        else []
+        end
+      when Schema::Sequence, Schema::Choice
+        [expand_groups_in_content(particle, groups_idx)]
+      else
+        [particle]
+      end
+    end
+
+    def flatten_extension(type, all_types, ag_idx)
+      return type unless type.is_a?(Schema::ComplexType) && type.derivation == :extension && type.base
+
+      base = all_types.find { |t| t.is_a?(Schema::ComplexType) && t.name == type.base.local_name }
+      return type unless base # base is in another namespace or built-in (simpleContent extension)
+
+      base_flat = flatten_extension(base, all_types, ag_idx)
+      Schema::ComplexType.new(
+        name: type.name, anonymous: type.anonymous, base: type.base, derivation: type.derivation,
+        attributes: base_flat.attributes + type.attributes,
+        attribute_groups: type.attribute_groups,
+        content: merge_content(base_flat.content, type.content),
+        mixed: type.mixed,
+        doc: type.doc
+      )
+    end
+
+    def merge_content(base_content, derived_content)
+      return derived_content if base_content.nil?
+      return base_content if derived_content.nil?
+      if base_content.is_a?(Schema::Sequence) && derived_content.is_a?(Schema::Sequence)
+        return Schema::Sequence.new(items: base_content.items + derived_content.items, min_occurs: 1,
+                                    max_occurs: 1)
+      end
+
+      derived_content
+    end
 
     def build_index
       idx = {}

@@ -107,4 +107,68 @@ class ResolverTest < Minitest::Test
     assert_nil new_el.inline_type
     assert_equal "TopLevel", new_el.type_ref.local_name
   end
+
+  def test_complex_content_extension_flattens_base_attributes
+    int_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "int")
+    base_attr = S::Attribute.new(name: "id", type_ref: int_ref, inline_type: nil,
+                                 use: :optional, default: nil, fixed: nil, doc: nil)
+    base = make_complex("Base", attributes: [base_attr])
+
+    dbl_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "double")
+    derived_attr = S::Attribute.new(name: "cost", type_ref: dbl_ref, inline_type: nil,
+                                    use: :optional, default: nil, fixed: nil, doc: nil)
+    derived = S::ComplexType.new(
+      name: "Derived", anonymous: false,
+      base: S::TypeRef.new(namespace: "http://example.org/", local_name: "Base"),
+      derivation: :extension,
+      attributes: [derived_attr], attribute_groups: [], content: nil, mixed: false, doc: nil
+    )
+
+    doc = make_doc(types: [base, derived])
+    resolved = Crucible::Resolver.resolve(doc)
+    flat = resolved.types.find { |t| t.name == "Derived" }
+    names = flat.attributes.map(&:name)
+    assert_equal %w[id cost], names
+  end
+
+  def test_group_ref_expanded_into_sequence
+    str_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "string")
+    x_elem = S::Element.new(name: "x", type_ref: str_ref, inline_type: nil,
+                            min_occurs: 1, max_occurs: 1, nillable: false,
+                            default: nil, fixed: nil, doc: nil)
+    g = S::Group.new(name: "g1", content: S::Sequence.new(
+      items: [x_elem],
+      min_occurs: 1, max_occurs: 1
+    ))
+    g1_ref = S::TypeRef.new(namespace: "http://example.org/", local_name: "g1")
+    ct = make_complex("C", content: S::Sequence.new(
+      items: [S::GroupRef.new(ref: g1_ref, min_occurs: 1, max_occurs: 1)],
+      min_occurs: 1, max_occurs: 1
+    ))
+    doc = make_doc(types: [ct], groups: [g])
+    resolved = Crucible::Resolver.resolve(doc)
+    flat = resolved.types.find { |t| t.name == "C" }
+    items = flat.content.items
+    assert_equal 1, items.size
+    assert_kind_of S::Element, items.first
+    assert_equal "x", items.first.name
+  end
+
+  def test_attribute_group_ref_expanded_into_complex_type
+    int_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "int")
+    ag_attr = S::Attribute.new(name: "id", type_ref: int_ref, inline_type: nil,
+                               use: :optional, default: nil, fixed: nil, doc: nil)
+    ag = S::AttributeGroup.new(name: "ag", attributes: [ag_attr], attribute_groups: [])
+    ag_ref = S::TypeRef.new(namespace: "http://example.org/", local_name: "ag")
+    ct = S::ComplexType.new(
+      name: "C", anonymous: false, base: nil, derivation: nil,
+      attributes: [],
+      attribute_groups: [S::AttributeGroupRef.new(ref: ag_ref)],
+      content: nil, mixed: false, doc: nil
+    )
+    doc = make_doc(types: [ct], attribute_groups: [ag])
+    resolved = Crucible::Resolver.resolve(doc)
+    flat = resolved.types.find { |t| t.name == "C" }
+    assert_equal %w[id], flat.attributes.map(&:name)
+  end
 end
