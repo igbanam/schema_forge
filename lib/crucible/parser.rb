@@ -43,18 +43,13 @@ module Crucible
       @namespaces = build_namespaces(schema_node)
       @target_namespace = schema_node["targetNamespace"]
 
-      types = schema_node.xpath("./xs:simpleType",  "xs" => XSD_NS).map { |n| parse_simple_type(n, anonymous: false) }
-      schema_node.xpath("./xs:complexType", "xs" => XSD_NS).each do |n|
-        types << parse_complex_type(n, anonymous: false)
-      end
-
       Schema::Document.new(
         target_namespace: @target_namespace,
         namespaces: @namespaces,
-        types: types,
+        types: collect_types(schema_node),
         elements: [],
-        groups: [],
-        attribute_groups: [],
+        groups: collect_groups(schema_node),
+        attribute_groups: collect_attribute_groups(schema_node),
         imports: [],
         includes: []
       )
@@ -66,6 +61,36 @@ module Crucible
 
     def build_namespaces(node)
       node.namespaces.transform_keys { |k| k.sub(/\Axmlns:?/, "") }
+    end
+
+    def collect_types(schema_node)
+      simple  = schema_node.xpath("./xs:simpleType",  "xs" => XSD_NS).map { |n| parse_simple_type(n, anonymous: false) }
+      complex = schema_node.xpath("./xs:complexType", "xs" => XSD_NS).map do |n|
+        parse_complex_type(n, anonymous: false)
+      end
+      simple + complex
+    end
+
+    def collect_groups(schema_node)
+      schema_node.xpath("./xs:group", "xs" => XSD_NS).map do |n|
+        Schema::Group.new(name: n["name"], content: parse_content_model(n))
+      end
+    end
+
+    def collect_attribute_groups(schema_node)
+      schema_node.xpath("./xs:attributeGroup", "xs" => XSD_NS).map do |n|
+        Schema::AttributeGroup.new(
+          name: n["name"],
+          attributes: n.xpath("./xs:attribute", "xs" => XSD_NS).map { |a| parse_attribute(a) },
+          attribute_groups: collect_attribute_group_refs(n)
+        )
+      end
+    end
+
+    def collect_attribute_group_refs(node)
+      node.xpath("./xs:attributeGroup[@ref]", "xs" => XSD_NS).map do |r|
+        Schema::AttributeGroupRef.new(ref: parse_type_ref(r["ref"]))
+      end
     end
 
     def parse_simple_type(node, anonymous:)
@@ -122,7 +147,7 @@ module Crucible
     end
 
     def parse_complex_type(node, anonymous:)
-      derivation, base, attributes, content = resolve_complex_type_body(node)
+      derivation, base, attributes, attribute_groups, content = resolve_complex_type_body(node)
 
       Schema::ComplexType.new(
         name: node["name"],
@@ -130,7 +155,7 @@ module Crucible
         base: base,
         derivation: derivation,
         attributes: attributes,
-        attribute_groups: [],
+        attribute_groups: attribute_groups,
         content: content,
         mixed: node["mixed"] == "true",
         doc: nil
@@ -144,7 +169,7 @@ module Crucible
         parse_complex_content(cc)
       else
         attrs = node.xpath("./xs:attribute", "xs" => XSD_NS).map { |a| parse_attribute(a) }
-        [nil, nil, attrs, parse_content_model(node)]
+        [nil, nil, attrs, collect_attribute_group_refs(node), parse_content_model(node)]
       end
     end
 
@@ -153,7 +178,7 @@ module Crucible
       raise ParseError.new("simpleContent without extension not yet supported", source: @base_path) unless ext
 
       attrs = ext.xpath("./xs:attribute", "xs" => XSD_NS).map { |a| parse_attribute(a) }
-      [:extension, parse_type_ref(ext["base"]), attrs, nil]
+      [:extension, parse_type_ref(ext["base"]), attrs, collect_attribute_group_refs(ext), nil]
     end
 
     def parse_complex_content(node)
@@ -161,7 +186,7 @@ module Crucible
       raise ParseError.new("complexContent without extension not yet supported", source: @base_path) unless ext
 
       attrs = ext.xpath("./xs:attribute", "xs" => XSD_NS).map { |a| parse_attribute(a) }
-      [:extension, parse_type_ref(ext["base"]), attrs, parse_content_model(ext)]
+      [:extension, parse_type_ref(ext["base"]), attrs, collect_attribute_group_refs(ext), parse_content_model(ext)]
     end
 
     def parse_content_model(node)
@@ -195,13 +220,29 @@ module Crucible
       parent.element_children.each do |child|
         next unless child.namespace && child.namespace.href == XSD_NS
 
-        case child.name
-        when "element"  then particles << parse_element(child)
-        when "sequence" then particles << parse_sequence(child)
-        when "choice"   then particles << parse_choice(child)
-        end
+        particle = parse_particle(child)
+        particles << particle if particle
       end
       particles
+    end
+
+    def parse_particle(child)
+      case child.name
+      when "element"  then parse_element(child)
+      when "sequence" then parse_sequence(child)
+      when "choice"   then parse_choice(child)
+      when "group"    then parse_group_particle(child)
+      end
+    end
+
+    def parse_group_particle(node)
+      return unless node["ref"]
+
+      Schema::GroupRef.new(
+        ref: parse_type_ref(node["ref"]),
+        min_occurs: occurs(node["minOccurs"], 1),
+        max_occurs: occurs(node["maxOccurs"], 1)
+      )
     end
 
     def parse_element(node)

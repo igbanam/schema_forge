@@ -266,4 +266,75 @@ class ParserTest < Minitest::Test
     assert_equal "cost", derived.attributes.first.name
     assert_kind_of Crucible::Schema::Sequence, derived.content
   end
+
+  def test_top_level_group
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <group name="myGroup">
+          <sequence>
+            <element name="title" type="string"/>
+          </sequence>
+        </group>
+      </schema>
+    XSD
+
+    g = doc.groups.first
+    assert_equal "myGroup", g.name
+    assert_kind_of Crucible::Schema::Sequence, g.content
+  end
+
+  def test_group_ref_in_sequence
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema" xmlns:t="http://example.org/" targetNamespace="http://example.org/">
+        <group name="g1">
+          <sequence><element name="a" type="string"/></sequence>
+        </group>
+        <complexType name="C">
+          <sequence>
+            <group ref="t:g1"/>
+          </sequence>
+        </complexType>
+      </schema>
+    XSD
+
+    seq = doc.types.first.content
+    ref = seq.items.first
+    assert_kind_of Crucible::Schema::GroupRef, ref
+    assert_equal "g1", ref.ref.local_name
+    assert_equal "http://example.org/", ref.ref.namespace
+  end
+
+  def test_top_level_attribute_group
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <attributeGroup name="commonAttrs">
+          <attribute name="id" type="int"/>
+          <attribute name="name" type="string"/>
+        </attributeGroup>
+      </schema>
+    XSD
+
+    ag = doc.attribute_groups.first
+    assert_equal "commonAttrs", ag.name
+    assert_equal 2, ag.attributes.size
+  end
+
+  def test_attribute_group_ref_in_complex_type
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema" xmlns:t="http://example.org/" targetNamespace="http://example.org/">
+        <attributeGroup name="ag">
+          <attribute name="id" type="int"/>
+        </attributeGroup>
+        <complexType name="C">
+          <attributeGroup ref="t:ag"/>
+        </complexType>
+      </schema>
+    XSD
+
+    ct = doc.types.first
+    refs = ct.attribute_groups
+    assert_equal 1, refs.size
+    assert_kind_of Crucible::Schema::AttributeGroupRef, refs.first
+    assert_equal "ag", refs.first.ref.local_name
+  end
 end

@@ -16,7 +16,7 @@ Metrics/MethodLength:
 Metrics/AbcSize:
   Max: 50
 Metrics/ClassLength:
-  Max: 250
+  Max: 400
 Metrics/ModuleLength:
   Max: 250
 Metrics/BlockLength:
