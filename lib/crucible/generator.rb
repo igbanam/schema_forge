@@ -160,8 +160,157 @@ module Crucible
       end
     end
 
-    def emit_complex_type(_complex)
-      "" # filled in by subsequent tasks (T19)
+    def emit_complex_type(complex_type)
+      type_name = Naming.pascal_case(complex_type.name)
+
+      element_fields = collect_element_fields(complex_type)
+      attr_fields    = complex_type.attributes.map { |a| build_attr_field(a) }
+      fields         = attr_fields + element_fields
+
+      lines = +""
+      lines << emit_complex_doc(complex_type)
+      lines << "  #{type_name} = Data.define(#{fields.map { |field| ":#{field[:name]}" }.join(', ')})"
+      lines << " do\n"
+      lines << "    def initialize(#{kwargs_for(fields)})\n"
+      fields.each { |field| lines << emit_field_validation(type_name, field) }
+      lines << "      super\n"
+      lines << "    end\n"
+      lines << "  end\n"
+      lines
+    end
+
+    def emit_complex_doc(complex_type)
+      out = +""
+      emit_complex_doc_annotations(out, complex_type)
+      out << "  # mixed content\n" if complex_type.mixed
+      if complex_type.derivation == :extension && complex_type.base
+        out << "  # extends #{complex_type.base.local_name}\n"
+      end
+      out
+    end
+
+    def emit_complex_doc_annotations(out, complex_type)
+      return unless complex_type.doc
+
+      out << "  # #{complex_type.doc[:appinfo]}\n"       if complex_type.doc[:appinfo]
+      out << "  # #{complex_type.doc[:documentation]}\n" if complex_type.doc[:documentation]
+    end
+
+    def collect_element_fields(complex_type)
+      case complex_type.content
+      when Schema::Sequence
+        repeating = repeating?(complex_type.content)
+        complex_type.content.items.flat_map { |item| element_field_for(item, sequence_repeats: repeating) }
+      when Schema::Choice
+        complex_type.content.items.flat_map { |item| element_field_for(item, sequence_repeats: false) }
+      else
+        []
+      end
+    end
+
+    def repeating?(content)
+      content.max_occurs == :unbounded || (content.max_occurs.is_a?(Integer) && content.max_occurs > 1)
+    end
+
+    def element_field_for(particle, sequence_repeats:)
+      case particle
+      when Schema::Element
+        list = sequence_repeats || particle.max_occurs == :unbounded ||
+               (particle.max_occurs.is_a?(Integer) && particle.max_occurs > 1)
+        optional = particle.min_occurs.zero? && !list
+        [{
+          name: Naming.snake_case(particle.name),
+          ruby_type: ruby_type_for_ref(particle.type_ref),
+          list: list,
+          optional: optional,
+          source: :element,
+          min_occurs: particle.min_occurs,
+          max_occurs: particle.max_occurs
+        }]
+      when Schema::Any
+        [{ name: "any", ruby_type: nil, list: false, optional: true, source: :any, min_occurs: 0, max_occurs: 1 }]
+      else
+        []
+      end
+    end
+
+    def build_attr_field(attr)
+      ruby_type = if attr.type_ref
+                    BuiltinTypes.ruby_type_for(attr.type_ref.namespace, attr.type_ref.local_name) ||
+                      Naming.pascal_case(attr.type_ref.local_name)
+                  end
+      {
+        name: Naming.attr_field(attr.name),
+        ruby_type: ruby_type,
+        list: false,
+        optional: attr.use != :required,
+        source: :attribute,
+        use: attr.use
+      }
+    end
+
+    def kwargs_for(fields)
+      fields.map do |f|
+        if f[:list]
+          "#{f[:name]}: []"
+        elsif f[:optional]
+          "#{f[:name]}: nil"
+        else
+          "#{f[:name]}:"
+        end
+      end.join(", ")
+    end
+
+    def emit_field_validation(type_name, field)
+      return "" if field[:ruby_type].nil?
+
+      if field[:list]
+        emit_list_field_validation(type_name, field)
+      elsif field[:optional]
+        emit_optional_field_validation(type_name, field)
+      else
+        emit_required_field_validation(type_name, field)
+      end
+    end
+
+    def emit_list_field_validation(type_name, field)
+      ruby_type = field[:ruby_type]
+      label = "#{type_name}##{field[:name]}"
+      out = +""
+      out << "      raise ArgumentError, \"#{label} must be an Array\" unless #{field[:name]}.is_a?(Array)\n"
+      out << "      raise ArgumentError, \"#{label} elements must be #{ruby_type}\" " \
+             "unless #{field[:name]}.all? { |e| e.is_a?(#{ruby_type}) }\n"
+      if field[:min_occurs].is_a?(Integer) && field[:min_occurs].positive?
+        out << "      raise ArgumentError, \"#{label} must have at least #{field[:min_occurs]} element(s)\" " \
+               "if #{field[:name]}.size < #{field[:min_occurs]}\n"
+      end
+      if field[:max_occurs].is_a?(Integer)
+        out << "      raise ArgumentError, \"#{label} must have at most #{field[:max_occurs]} element(s)\" " \
+               "if #{field[:name]}.size > #{field[:max_occurs]}\n"
+      end
+      out
+    end
+
+    def emit_optional_field_validation(type_name, field)
+      ruby_type = field[:ruby_type]
+      label = "#{type_name}##{field[:name]}"
+      article = ruby_type =~ /\A[AEIOU]/ ? "" : "a "
+      "      raise ArgumentError, \"#{label} must be #{article}#{ruby_type} or nil\" " \
+        "unless #{field[:name]}.nil? || #{field[:name]}.is_a?(#{ruby_type})\n"
+    end
+
+    def emit_required_field_validation(type_name, field)
+      ruby_type = field[:ruby_type]
+      label = "#{type_name}##{field[:name]}"
+      article = ruby_type =~ /\A[AEIOU]/ ? "an" : "a"
+      "      raise ArgumentError, \"#{label} must be #{article} #{ruby_type}\" " \
+        "unless #{field[:name]}.is_a?(#{ruby_type})\n"
+    end
+
+    def ruby_type_for_ref(ref)
+      return nil if ref.nil?
+
+      BuiltinTypes.ruby_type_for(ref.namespace, ref.local_name) || Naming.pascal_case(ref.local_name)
     end
   end
 end

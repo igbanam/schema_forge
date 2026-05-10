@@ -59,4 +59,63 @@ class GeneratorTest < Minitest::Test
     assert_includes out, "Status::VALUES = %w[a b].freeze"
     assert_includes out, "Status::VALUES.include?(value)"
   end
+
+  ComplexOptions = Struct.new(:attributes, :content, :base, :derivation, :doc, keyword_init: true)
+
+  def make_complex(name, **)
+    o = ComplexOptions.new(attributes: [], content: nil, base: nil, derivation: nil, doc: nil, **)
+    S::ComplexType.new(
+      name: name, anonymous: false, base: o.base, derivation: o.derivation,
+      attributes: o.attributes, attribute_groups: [], content: o.content, mixed: false, doc: o.doc
+    )
+  end
+
+  def make_attr(name, local_type:, use: :optional)
+    S::Attribute.new(
+      name: name,
+      type_ref: S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: local_type),
+      inline_type: nil, use: use, default: nil, fixed: nil, doc: nil
+    )
+  end
+
+  def make_element(name, local_type:, min_occurs: 1, max_occurs: 1)
+    S::Element.new(
+      name: name,
+      type_ref: S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: local_type),
+      inline_type: nil, min_occurs: min_occurs, max_occurs: max_occurs,
+      nillable: false, default: nil, fixed: nil, doc: nil
+    )
+  end
+
+  def test_complex_type_with_attributes_only
+    ct = make_complex("MyType6", attributes: [make_attr("identifier", local_type: "int")])
+    out = Crucible::Generator.new(module_name: "Schema").emit(doc_with(ct))
+    assert_includes out, "MyType6 = Data.define(:identifier_attr)"
+    assert_includes out, "def initialize(identifier_attr: nil)"
+    assert_includes out, "MyType6#identifier_attr must be Integer or nil"
+  end
+
+  def test_complex_type_required_attribute
+    ct = make_complex("R", attributes: [make_attr("origin", local_type: "string", use: :required)])
+    out = Crucible::Generator.new(module_name: "Schema").emit(doc_with(ct))
+    assert_includes out, "def initialize(origin_attr:)"
+    assert_includes out, "R#origin_attr must be a String"
+  end
+
+  def test_complex_type_with_sequence_required_element
+    elem = make_element("title", local_type: "string")
+    ct = make_complex("E", content: S::Sequence.new(items: [elem], min_occurs: 1, max_occurs: 1))
+    out = Crucible::Generator.new(module_name: "Schema").emit(doc_with(ct))
+    assert_includes out, "E = Data.define(:title)"
+    assert_includes out, "def initialize(title:)"
+    assert_includes out, "E#title must be a String"
+  end
+
+  def test_complex_type_with_optional_element
+    elem = make_element("metadata", local_type: "string", min_occurs: 0)
+    ct = make_complex("E", content: S::Sequence.new(items: [elem], min_occurs: 1, max_occurs: 1))
+    out = Crucible::Generator.new(module_name: "Schema").emit(doc_with(ct))
+    assert_includes out, "def initialize(metadata: nil)"
+    assert_includes out, "E#metadata must be a String or nil"
+  end
 end
