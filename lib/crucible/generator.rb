@@ -23,12 +23,14 @@ module Crucible
         out << "  # (no types)\n"
       else
         doc.types.each do |t|
-          out << emit_type(t)
-          out << "\n"
+          if @hooks.nil? || @hooks.on_generate(t, self)
+            out << emit_type(t)
+            out << "\n"
+          end
         end
       end
       out << "end\n"
-      out
+      @hooks ? @hooks.on_emit_source(out) : out
     end
 
     private

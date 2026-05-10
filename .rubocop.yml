@@ -21,3 +21,13 @@ Metrics/ModuleLength:
   Max: 250
 Metrics/BlockLength:
   Max: 50
+
+Naming/PredicateMethod:
+  AllowedMethods:
+    - on_complex_type
+    - on_simple_type
+    - on_element
+    - on_attribute
+    - on_annotation
+    - on_generate
+    - on_emit_source
