@@ -6,6 +6,24 @@ module Crucible
   class Parser
     XSD_NS = "http://www.w3.org/2001/XMLSchema"
 
+    NUMERIC_FACETS = %w[length minLength maxLength totalDigits fractionDigits].freeze
+    VALUE_FACETS   = %w[minInclusive maxInclusive minExclusive maxExclusive whiteSpace pattern].freeze
+
+    FACET_KEY = {
+      "length" => :length,
+      "minLength" => :min_length,
+      "maxLength" => :max_length,
+      "totalDigits" => :total_digits,
+      "fractionDigits" => :fraction_digits,
+      "minInclusive" => :min_inclusive,
+      "maxInclusive" => :max_inclusive,
+      "minExclusive" => :min_exclusive,
+      "maxExclusive" => :max_exclusive,
+      "whiteSpace" => :white_space,
+      "pattern" => :pattern,
+      "enumeration" => :enumeration
+    }.freeze
+
     def self.parse(source, base_path:)
       new(source, base_path: base_path).parse
     end
@@ -19,14 +37,20 @@ module Crucible
       doc = Nokogiri::XML(@source, &:strict)
       schema_node = doc.root
       unless schema_node && schema_node.name == "schema"
-        raise ParseError.new("missing <schema> root",
-                             source: @base_path)
+        raise ParseError.new("missing <schema> root", source: @base_path)
+      end
+
+      @namespaces = build_namespaces(schema_node)
+      @target_namespace = schema_node["targetNamespace"]
+
+      types = schema_node.xpath("./xs:simpleType", "xs" => XSD_NS).map do |n|
+        parse_simple_type(n, anonymous: false)
       end
 
       Schema::Document.new(
-        target_namespace: schema_node["targetNamespace"],
-        namespaces: schema_node.namespaces.transform_keys { |k| k.sub(/\Axmlns:?/, "") },
-        types: [],
+        target_namespace: @target_namespace,
+        namespaces: @namespaces,
+        types: types,
         elements: [],
         groups: [],
         attribute_groups: [],
@@ -35,6 +59,78 @@ module Crucible
       )
     rescue Nokogiri::XML::SyntaxError => e
       raise ParseError.new(e.message, source: @base_path)
+    end
+
+    private
+
+    def build_namespaces(node)
+      node.namespaces.transform_keys { |k| k.sub(/\Axmlns:?/, "") }
+    end
+
+    def parse_simple_type(node, anonymous:)
+      body =
+        if (r = node.at_xpath("./xs:restriction", "xs" => XSD_NS))
+          parse_restriction(r)
+        elsif (l = node.at_xpath("./xs:list", "xs" => XSD_NS))
+          parse_list(l)
+        elsif (u = node.at_xpath("./xs:union", "xs" => XSD_NS))
+          parse_union(u)
+        end
+
+      Schema::SimpleType.new(
+        name: node["name"],
+        anonymous: anonymous,
+        body: body,
+        doc: nil
+      )
+    end
+
+    def parse_restriction(node)
+      facets = {}
+      node.element_children.each do |child|
+        next unless child.namespace && child.namespace.href == XSD_NS
+
+        accumulate_facet(facets, child)
+      end
+      Schema::Restriction.new(base: parse_type_ref(node["base"]), facets: facets)
+    end
+
+    def accumulate_facet(facets, child)
+      case child.name
+      when "enumeration"
+        (facets[:enumeration] ||= []) << child["value"]
+      when *NUMERIC_FACETS
+        facets[FACET_KEY[child.name]] = Integer(child["value"])
+      when *VALUE_FACETS
+        v = child["value"]
+        facets[FACET_KEY[child.name]] = numeric_facet?(child.name) ? Float(v) : v
+      end
+    end
+
+    def numeric_facet?(name)
+      %w[minInclusive maxInclusive minExclusive maxExclusive].include?(name)
+    end
+
+    def parse_list(node)
+      Schema::List.new(item_type: parse_type_ref(node["itemType"]))
+    end
+
+    def parse_union(node)
+      members = (node["memberTypes"] || "").split(/\s+/).reject(&:empty?).map { |s| parse_type_ref(s) }
+      Schema::Union.new(member_types: members)
+    end
+
+    def parse_type_ref(qname)
+      return nil if qname.nil? || qname.empty?
+
+      if qname.include?(":")
+        prefix, local = qname.split(":", 2)
+        Schema::TypeRef.new(namespace: @namespaces[prefix], local_name: local)
+      else
+        ns = @namespaces[""] == XSD_NS ? XSD_NS : @target_namespace
+        ns = XSD_NS if BuiltinTypes.builtin?(XSD_NS, qname)
+        Schema::TypeRef.new(namespace: ns, local_name: qname)
+      end
     end
   end
 end
