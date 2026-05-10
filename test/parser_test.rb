@@ -337,4 +337,96 @@ class ParserTest < Minitest::Test
     assert_kind_of Crucible::Schema::AttributeGroupRef, refs.first
     assert_equal "ag", refs.first.ref.local_name
   end
+
+  def test_top_level_element_with_inline_complex_type
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <element name="TopLevel">
+          <complexType>
+            <attribute name="id" type="int"/>
+          </complexType>
+        </element>
+      </schema>
+    XSD
+
+    el = doc.elements.first
+    assert_equal "TopLevel", el.name
+    assert_nil el.type_ref
+    assert_kind_of Crucible::Schema::ComplexType, el.inline_type
+    assert el.inline_type.anonymous
+  end
+
+  def test_attribute_with_inline_simple_type
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <complexType name="MyType6">
+          <attribute name="code">
+            <simpleType>
+              <restriction base="string">
+                <enumeration value="value1"/>
+                <enumeration value="value2"/>
+              </restriction>
+            </simpleType>
+          </attribute>
+        </complexType>
+      </schema>
+    XSD
+
+    a = doc.types.first.attributes.first
+    assert_equal "code", a.name
+    assert_nil a.type_ref
+    assert_kind_of Crucible::Schema::SimpleType, a.inline_type
+    assert a.inline_type.anonymous
+    assert_equal %w[value1 value2], a.inline_type.body.facets[:enumeration]
+  end
+
+  def test_xs_any
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <complexType name="Wrap">
+          <sequence>
+            <any namespace="##any" processContents="lax"/>
+          </sequence>
+        </complexType>
+      </schema>
+    XSD
+
+    item = doc.types.first.content.items.first
+    assert_kind_of Crucible::Schema::Any, item
+    assert_equal "##any", item.namespace
+    assert_equal "lax",   item.process_contents
+  end
+
+  def test_annotation_documentation_and_appinfo
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <complexType name="MyType2">
+          <annotation>
+            <documentation>doc text</documentation>
+            <appinfo>appinfo-myType2-appinfo</appinfo>
+          </annotation>
+          <attribute name="id" type="int"/>
+        </complexType>
+      </schema>
+    XSD
+
+    ct = doc.types.first
+    assert_equal "doc text", ct.doc[:documentation]
+    assert_equal "appinfo-myType2-appinfo", ct.doc[:appinfo]
+  end
+
+  def test_imports_and_includes
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <include schemaLocation="other.xsd"/>
+        <import namespace="http://example.org/" schemaLocation="other-ns.xsd"/>
+      </schema>
+    XSD
+
+    assert_equal 1, doc.includes.size
+    assert_equal "other.xsd", doc.includes.first.schema_location
+    assert_equal 1, doc.imports.size
+    assert_equal "http://example.org/", doc.imports.first.namespace
+    assert_equal "other-ns.xsd",        doc.imports.first.schema_location
+  end
 end

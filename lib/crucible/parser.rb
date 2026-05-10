@@ -43,15 +43,19 @@ module Crucible
       @namespaces = build_namespaces(schema_node)
       @target_namespace = schema_node["targetNamespace"]
 
+      types           = collect_types(schema_node)
+      groups          = collect_groups(schema_node)
+      attribute_groups = collect_attribute_groups(schema_node)
+
       Schema::Document.new(
         target_namespace: @target_namespace,
         namespaces: @namespaces,
-        types: collect_types(schema_node),
-        elements: [],
-        groups: collect_groups(schema_node),
-        attribute_groups: collect_attribute_groups(schema_node),
-        imports: [],
-        includes: []
+        types: types,
+        elements: collect_elements(schema_node),
+        groups: groups,
+        attribute_groups: attribute_groups,
+        imports: collect_imports(schema_node),
+        includes: collect_includes(schema_node)
       )
     rescue Nokogiri::XML::SyntaxError => e
       raise ParseError.new(e.message, source: @base_path)
@@ -74,6 +78,22 @@ module Crucible
     def collect_groups(schema_node)
       schema_node.xpath("./xs:group", "xs" => XSD_NS).map do |n|
         Schema::Group.new(name: n["name"], content: parse_content_model(n))
+      end
+    end
+
+    def collect_elements(schema_node)
+      schema_node.xpath("./xs:element", "xs" => XSD_NS).map { |n| parse_element(n) }
+    end
+
+    def collect_includes(schema_node)
+      schema_node.xpath("./xs:include", "xs" => XSD_NS).map do |n|
+        Schema::Include.new(schema_location: n["schemaLocation"])
+      end
+    end
+
+    def collect_imports(schema_node)
+      schema_node.xpath("./xs:import", "xs" => XSD_NS).map do |n|
+        Schema::Import.new(namespace: n["namespace"], schema_location: n["schemaLocation"])
       end
     end
 
@@ -107,7 +127,7 @@ module Crucible
         name: node["name"],
         anonymous: anonymous,
         body: body,
-        doc: nil
+        doc: parse_annotation(node)
       )
     end
 
@@ -158,7 +178,7 @@ module Crucible
         attribute_groups: attribute_groups,
         content: content,
         mixed: node["mixed"] == "true",
-        doc: nil
+        doc: parse_annotation(node)
       )
     end
 
@@ -232,6 +252,13 @@ module Crucible
       when "sequence" then parse_sequence(child)
       when "choice"   then parse_choice(child)
       when "group"    then parse_group_particle(child)
+      when "any"
+        Schema::Any.new(
+          namespace: child["namespace"],
+          process_contents: child["processContents"],
+          min_occurs: occurs(child["minOccurs"], 1),
+          max_occurs: occurs(child["maxOccurs"], 1)
+        )
       end
     end
 
@@ -246,30 +273,54 @@ module Crucible
     end
 
     def parse_element(node)
+      inline_type = nil
+      if (ct = node.at_xpath("./xs:complexType", "xs" => XSD_NS))
+        inline_type = parse_complex_type(ct, anonymous: true)
+      elsif (st = node.at_xpath("./xs:simpleType", "xs" => XSD_NS))
+        inline_type = parse_simple_type(st, anonymous: true)
+      end
+
       Schema::Element.new(
         name: node["name"],
         type_ref: parse_type_ref(node["type"]),
-        inline_type: nil,
+        inline_type: inline_type,
         min_occurs: occurs(node["minOccurs"], 1),
         max_occurs: occurs(node["maxOccurs"], 1),
         nillable: node["nillable"] == "true",
         default: node["default"],
         fixed: node["fixed"],
-        doc: nil
+        doc: parse_annotation(node)
       )
     end
 
     def parse_attribute(node)
       use = node["use"]&.to_sym || :optional
+      inline_type = nil
+      if (st = node.at_xpath("./xs:simpleType", "xs" => XSD_NS))
+        inline_type = parse_simple_type(st, anonymous: true)
+      end
+
       Schema::Attribute.new(
         name: node["name"],
         type_ref: parse_type_ref(node["type"]),
-        inline_type: nil,
+        inline_type: inline_type,
         use: use,
         default: node["default"],
         fixed: node["fixed"],
-        doc: nil
+        doc: parse_annotation(node)
       )
+    end
+
+    def parse_annotation(node)
+      ann = node.at_xpath("./xs:annotation", "xs" => XSD_NS)
+      return nil unless ann
+
+      doc = ann.at_xpath("./xs:documentation", "xs" => XSD_NS)
+      app = ann.at_xpath("./xs:appinfo", "xs" => XSD_NS)
+      result = {}
+      result[:documentation] = doc.content.strip if doc
+      result[:appinfo]       = app.content.strip if app
+      result.empty? ? nil : result
     end
 
     def occurs(value, default)
