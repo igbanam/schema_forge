@@ -138,4 +138,82 @@ class ParserTest < Minitest::Test
     assert_kind_of Crucible::Schema::Union, body
     assert_equal %w[int string], body.member_types.map(&:local_name)
   end
+
+  def test_complex_type_with_sequence
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <complexType name="MyType4">
+          <sequence>
+            <element name="title" type="string"/>
+            <element name="metadata" type="string" minOccurs="0"/>
+          </sequence>
+        </complexType>
+      </schema>
+    XSD
+
+    ct = doc.types.first
+    assert_kind_of Crucible::Schema::ComplexType, ct
+    assert_equal "MyType4", ct.name
+    seq = ct.content
+    assert_kind_of Crucible::Schema::Sequence, seq
+    assert_equal 2, seq.items.size
+    title = seq.items.first
+    assert_kind_of Crucible::Schema::Element, title
+    assert_equal "title", title.name
+    assert_equal 1, title.min_occurs
+    assert_equal 1, title.max_occurs
+    metadata = seq.items.last
+    assert_equal 0, metadata.min_occurs
+  end
+
+  def test_complex_type_with_attributes
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <complexType name="MyType6">
+          <attribute name="identifier" type="int"/>
+          <attribute name="origin" type="string" use="required"/>
+        </complexType>
+      </schema>
+    XSD
+
+    ct = doc.types.first
+    assert_equal 2, ct.attributes.size
+    assert_equal "identifier", ct.attributes[0].name
+    assert_equal :optional,    ct.attributes[0].use
+    assert_equal :required,    ct.attributes[1].use
+  end
+
+  def test_complex_type_with_choice
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <complexType name="MyType11">
+          <choice>
+            <element name="option1" type="int"/>
+            <element name="option2" type="string"/>
+          </choice>
+        </complexType>
+      </schema>
+    XSD
+
+    ct = doc.types.first
+    ch = ct.content
+    assert_kind_of Crucible::Schema::Choice, ch
+    assert_equal 2, ch.items.size
+  end
+
+  def test_sequence_with_max_occurs_unbounded
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <complexType name="MyType8">
+          <sequence maxOccurs="unbounded">
+            <element name="title" type="string"/>
+          </sequence>
+        </complexType>
+      </schema>
+    XSD
+
+    seq = doc.types.first.content
+    assert_equal 1, seq.min_occurs
+    assert_equal :unbounded, seq.max_occurs
+  end
 end

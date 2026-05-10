@@ -43,8 +43,9 @@ module Crucible
       @namespaces = build_namespaces(schema_node)
       @target_namespace = schema_node["targetNamespace"]
 
-      types = schema_node.xpath("./xs:simpleType", "xs" => XSD_NS).map do |n|
-        parse_simple_type(n, anonymous: false)
+      types = schema_node.xpath("./xs:simpleType",  "xs" => XSD_NS).map { |n| parse_simple_type(n, anonymous: false) }
+      schema_node.xpath("./xs:complexType", "xs" => XSD_NS).each do |n|
+        types << parse_complex_type(n, anonymous: false)
       end
 
       Schema::Document.new(
@@ -118,6 +119,97 @@ module Crucible
     def parse_union(node)
       members = (node["memberTypes"] || "").split(/\s+/).reject(&:empty?).map { |s| parse_type_ref(s) }
       Schema::Union.new(member_types: members)
+    end
+
+    def parse_complex_type(node, anonymous:)
+      content = parse_content_model(node)
+      attributes = node.xpath("./xs:attribute", "xs" => XSD_NS).map { |a| parse_attribute(a) }
+
+      Schema::ComplexType.new(
+        name: node["name"],
+        anonymous: anonymous,
+        base: nil,
+        derivation: nil,
+        attributes: attributes,
+        attribute_groups: [],
+        content: content,
+        mixed: node["mixed"] == "true",
+        doc: nil
+      )
+    end
+
+    def parse_content_model(node)
+      seq = node.at_xpath("./xs:sequence", "xs" => XSD_NS)
+      return parse_sequence(seq) if seq
+
+      ch = node.at_xpath("./xs:choice", "xs" => XSD_NS)
+      return parse_choice(ch) if ch
+
+      nil
+    end
+
+    def parse_sequence(node)
+      Schema::Sequence.new(
+        items: parse_particles(node),
+        min_occurs: occurs(node["minOccurs"], 1),
+        max_occurs: occurs(node["maxOccurs"], 1)
+      )
+    end
+
+    def parse_choice(node)
+      Schema::Choice.new(
+        items: parse_particles(node),
+        min_occurs: occurs(node["minOccurs"], 1),
+        max_occurs: occurs(node["maxOccurs"], 1)
+      )
+    end
+
+    def parse_particles(parent)
+      particles = []
+      parent.element_children.each do |child|
+        next unless child.namespace && child.namespace.href == XSD_NS
+
+        case child.name
+        when "element"  then particles << parse_element(child)
+        when "sequence" then particles << parse_sequence(child)
+        when "choice"   then particles << parse_choice(child)
+        end
+      end
+      particles
+    end
+
+    def parse_element(node)
+      Schema::Element.new(
+        name: node["name"],
+        type_ref: parse_type_ref(node["type"]),
+        inline_type: nil,
+        min_occurs: occurs(node["minOccurs"], 1),
+        max_occurs: occurs(node["maxOccurs"], 1),
+        nillable: node["nillable"] == "true",
+        default: node["default"],
+        fixed: node["fixed"],
+        doc: nil
+      )
+    end
+
+    def parse_attribute(node)
+      use = node["use"]&.to_sym || :optional
+      Schema::Attribute.new(
+        name: node["name"],
+        type_ref: parse_type_ref(node["type"]),
+        inline_type: nil,
+        use: use,
+        default: node["default"],
+        fixed: node["fixed"],
+        doc: nil
+      )
+    end
+
+    def occurs(value, default)
+      return default if value.nil? || value.empty?
+      return :unbounded if value == "unbounded"
+
+      Integer(value)
     end
 
     def parse_type_ref(qname)
