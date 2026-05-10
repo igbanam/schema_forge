@@ -24,4 +24,30 @@ class GeneratorTest < Minitest::Test
     out = Crucible::Generator.new(module_name: "Schema").emit(empty_doc)
     assert_includes out, "# (no types)"
   end
+
+  def make_simple(name, body)
+    S::SimpleType.new(name: name, anonymous: false, body: body, doc: nil)
+  end
+
+  def doc_with(*types)
+    S::Document.new(
+      target_namespace: nil, namespaces: {}, types: types, elements: [],
+      groups: [], attribute_groups: [], imports: [], includes: []
+    )
+  end
+
+  def test_simple_type_with_no_facets_emits_alias
+    body = S::Restriction.new(base: S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "gDay"), facets: {})
+    out = Crucible::Generator.new(module_name: "Schema").emit(doc_with(make_simple("MyType5", body)))
+    assert_includes out, "MyType5 = String"
+  end
+
+  def test_simple_type_with_length_facet_emits_wrapper
+    body = S::Restriction.new(base: S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "base64Binary"),
+                              facets: { length: 10 })
+    out = Crucible::Generator.new(module_name: "Schema").emit(doc_with(make_simple("MyType1", body)))
+    assert_includes out, "MyType1 = Data.define(:value)"
+    assert_includes out, "MyType1#value must be a String"
+    assert_includes out, "MyType1#value length must be 10"
+  end
 end

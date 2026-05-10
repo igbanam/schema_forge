@@ -19,19 +19,142 @@ module Crucible
       out << HEADER
       out << "\n"
       out << "module #{@module_name}\n"
-      out << if doc.types.empty? && doc.elements.empty?
-               "  # (no types)\n"
-             else
-               emit_types(doc)
-             end
+      if doc.types.empty? && doc.elements.empty?
+        out << "  # (no types)\n"
+      else
+        doc.types.each do |t|
+          out << emit_type(t)
+          out << "\n"
+        end
+      end
       out << "end\n"
       out
     end
 
     private
 
-    def emit_types(_doc)
-      "" # filled in by subsequent tasks
+    def emit_type(type)
+      case type
+      when Schema::SimpleType  then emit_simple_type(type)
+      when Schema::ComplexType then emit_complex_type(type)
+      else ""
+      end
+    end
+
+    def emit_simple_type(simple)
+      base_ruby_type = ruby_type_for_simple(simple)
+      facets = simple.body.is_a?(Schema::Restriction) ? (simple.body.facets || {}) : {}
+
+      if facets.empty?
+        out = +""
+        out << "  # simpleType: #{simple_base_label(simple)}\n" if simple.body
+        out << "  #{Naming.pascal_case(simple.name)} = #{base_ruby_type}\n"
+        out
+      else
+        emit_simple_wrapper(simple, base_ruby_type, facets)
+      end
+    end
+
+    def emit_simple_wrapper(simple, base_ruby_type, facets)
+      type_name = Naming.pascal_case(simple.name)
+      lines = +""
+      lines << "  # simpleType: #{simple_base_label(simple)}\n"
+      facets.each { |k, v| lines << "  # #{k}: #{Array(v).join(', ')}\n" }
+      lines << "  #{type_name} = Data.define(:value) do\n"
+      lines << "    def initialize(value:)\n"
+      lines << type_check_line(type_name, base_ruby_type)
+      lines << emit_facet_validations(type_name, "value", facets)
+      lines << "      super\n"
+      lines << "    end\n"
+      lines << "  end\n"
+      lines
+    end
+
+    def type_check_line(type_name, base_ruby_type)
+      msg = "#{type_name}#value must be a #{base_ruby_type}"
+      "      raise ArgumentError, \"#{msg}\" unless value.is_a?(#{base_ruby_type})\n"
+    end
+
+    def emit_facet_validations(type_name, field, facets)
+      out = +""
+      facets.each do |key, value|
+        line = facet_validation_line(type_name, field, key, value)
+        out << line if line
+      end
+      out
+    end
+
+    def facet_validation_line(type_name, field, key, value)
+      pfx = "#{type_name}##{field}"
+      string_facet_line(pfx, field, key, value) ||
+        numeric_facet_line(pfx, field, key, value)
+      # :enumeration handled separately via constant (T18)
+    end
+
+    def string_facet_line(pfx, field, key, value)
+      case key
+      when :length
+        "      raise ArgumentError, \"#{pfx} length must be #{value}\" " \
+        "unless #{field}.length == #{value}\n"
+      when :min_length
+        "      raise ArgumentError, \"#{pfx} length must be >= #{value}\" " \
+        "if #{field}.length < #{value}\n"
+      when :max_length
+        "      raise ArgumentError, \"#{pfx} length must be <= #{value}\" " \
+        "if #{field}.length > #{value}\n"
+      when :pattern
+        "      raise ArgumentError, \"#{pfx} must match /#{value}/\" " \
+        "unless #{field}.match?(/\\A#{value}\\z/)\n"
+      end
+    end
+
+    def numeric_facet_line(pfx, field, key, value)
+      case key
+      when :min_inclusive
+        "      raise ArgumentError, \"#{pfx} must be >= #{value}\" if #{field} < #{value}\n"
+      when :max_inclusive
+        "      raise ArgumentError, \"#{pfx} must be <= #{value}\" if #{field} > #{value}\n"
+      when :min_exclusive
+        "      raise ArgumentError, \"#{pfx} must be > #{value}\" if #{field} <= #{value}\n"
+      when :max_exclusive
+        "      raise ArgumentError, \"#{pfx} must be < #{value}\" if #{field} >= #{value}\n"
+      when :total_digits then total_digits_line(pfx, field, value)
+      when :fraction_digits then fraction_digits_line(pfx, field, value)
+      end
+    end
+
+    def total_digits_line(pfx, field, value)
+      check = "#{field}.to_s.gsub('-', '').gsub('.', '').length > #{value}"
+      "      raise ArgumentError, \"#{pfx} must have at most #{value} digits\" if #{check}\n"
+    end
+
+    def fraction_digits_line(pfx, field, value)
+      check = "(#{field}.to_s.split('.')[1] || '').length > #{value}"
+      "      raise ArgumentError, \"#{pfx} must have at most #{value} fraction digits\" " \
+        "if #{check}\n"
+    end
+
+    def simple_base_label(simple)
+      case simple.body
+      when Schema::Restriction then simple.body.base ? simple.body.base.local_name : "(unknown)"
+      when Schema::List        then "list of #{simple.body.item_type.local_name}"
+      when Schema::Union       then "union of #{simple.body.member_types.map(&:local_name).join(', ')}"
+      else "(no body)"
+      end
+    end
+
+    def ruby_type_for_simple(simple)
+      case simple.body
+      when Schema::Restriction
+        ref = simple.body.base
+        ref ? (BuiltinTypes.ruby_type_for(ref.namespace, ref.local_name) || "String") : "String"
+      else
+        "String"
+      end
+    end
+
+    def emit_complex_type(_complex)
+      "" # filled in by subsequent tasks (T19)
     end
   end
 end
