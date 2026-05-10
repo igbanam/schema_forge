@@ -9,6 +9,7 @@ require_relative "crucible/loader"
 require_relative "crucible/resolver"
 require_relative "crucible/naming"
 require_relative "crucible/generator"
+require_relative "crucible/writer"
 
 module Crucible
 end
