@@ -122,20 +122,46 @@ module Crucible
     end
 
     def parse_complex_type(node, anonymous:)
-      content = parse_content_model(node)
-      attributes = node.xpath("./xs:attribute", "xs" => XSD_NS).map { |a| parse_attribute(a) }
+      derivation, base, attributes, content = resolve_complex_type_body(node)
 
       Schema::ComplexType.new(
         name: node["name"],
         anonymous: anonymous,
-        base: nil,
-        derivation: nil,
+        base: base,
+        derivation: derivation,
         attributes: attributes,
         attribute_groups: [],
         content: content,
         mixed: node["mixed"] == "true",
         doc: nil
       )
+    end
+
+    def resolve_complex_type_body(node)
+      if (sc = node.at_xpath("./xs:simpleContent", "xs" => XSD_NS))
+        parse_simple_content(sc)
+      elsif (cc = node.at_xpath("./xs:complexContent", "xs" => XSD_NS))
+        parse_complex_content(cc)
+      else
+        attrs = node.xpath("./xs:attribute", "xs" => XSD_NS).map { |a| parse_attribute(a) }
+        [nil, nil, attrs, parse_content_model(node)]
+      end
+    end
+
+    def parse_simple_content(node)
+      ext = node.at_xpath("./xs:extension", "xs" => XSD_NS)
+      raise ParseError.new("simpleContent without extension not yet supported", source: @base_path) unless ext
+
+      attrs = ext.xpath("./xs:attribute", "xs" => XSD_NS).map { |a| parse_attribute(a) }
+      [:extension, parse_type_ref(ext["base"]), attrs, nil]
+    end
+
+    def parse_complex_content(node)
+      ext = node.at_xpath("./xs:extension", "xs" => XSD_NS)
+      raise ParseError.new("complexContent without extension not yet supported", source: @base_path) unless ext
+
+      attrs = ext.xpath("./xs:attribute", "xs" => XSD_NS).map { |a| parse_attribute(a) }
+      [:extension, parse_type_ref(ext["base"]), attrs, parse_content_model(ext)]
     end
 
     def parse_content_model(node)

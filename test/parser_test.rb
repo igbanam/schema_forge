@@ -216,4 +216,54 @@ class ParserTest < Minitest::Test
     assert_equal 1, seq.min_occurs
     assert_equal :unbounded, seq.max_occurs
   end
+
+  def test_simple_content_extension
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema">
+        <complexType name="MyType7">
+          <simpleContent>
+            <extension base="string">
+              <attribute type="string" name="origin" use="required"/>
+            </extension>
+          </simpleContent>
+        </complexType>
+      </schema>
+    XSD
+
+    ct = doc.types.first
+    assert_equal :extension, ct.derivation
+    assert_equal "string",   ct.base.local_name
+    assert_equal Crucible::Parser::XSD_NS, ct.base.namespace
+    assert_equal 1, ct.attributes.size
+    assert_equal "origin", ct.attributes.first.name
+    assert_equal :required, ct.attributes.first.use
+  end
+
+  def test_complex_content_extension
+    doc = parse(<<~XSD)
+      <schema xmlns="http://www.w3.org/2001/XMLSchema" xmlns:t="http://example.org/" targetNamespace="http://example.org/">
+        <complexType name="Base">
+          <attribute name="id" type="int"/>
+        </complexType>
+        <complexType name="Derived">
+          <complexContent>
+            <extension base="t:Base">
+              <sequence>
+                <element name="extra" type="string"/>
+              </sequence>
+              <attribute name="cost" type="double"/>
+            </extension>
+          </complexContent>
+        </complexType>
+      </schema>
+    XSD
+
+    derived = doc.types.last
+    assert_equal :extension, derived.derivation
+    assert_equal "Base", derived.base.local_name
+    assert_equal "http://example.org/", derived.base.namespace
+    assert_equal 1, derived.attributes.size
+    assert_equal "cost", derived.attributes.first.name
+    assert_kind_of Crucible::Schema::Sequence, derived.content
+  end
 end
