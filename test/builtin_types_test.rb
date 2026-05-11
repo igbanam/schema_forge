@@ -37,8 +37,8 @@ class BuiltinTypesTest < Minitest::Test
     end
   end
 
-  def test_boolean_maps_to_boolean_check
-    assert_equal "Boolean", Crucible::BuiltinTypes.ruby_type_for(XSD_NS, "boolean")
+  def test_boolean_maps_to_object
+    assert_equal "Object", Crucible::BuiltinTypes.ruby_type_for(XSD_NS, "boolean")
   end
 
   def test_unknown_returns_nil

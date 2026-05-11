@@ -26,7 +26,7 @@ module Crucible
     ).merge(
       FLOAT_TYPES.to_h   { |t| [t, "Float"] }
     ).merge(
-      BOOLEAN_TYPES.to_h { |t| [t, "Boolean"] }
+      BOOLEAN_TYPES.to_h { |t| [t, "Object"] }
     ).freeze
 
     module_function
