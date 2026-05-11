@@ -5,8 +5,7 @@ require_relative "lib/crucible/version"
 Gem::Specification.new do |spec|
   spec.name          = "crucible"
   spec.version       = Crucible::VERSION
-  spec.authors       = ["TODO"]
-  spec.email         = ["TODO@example.com"]
+  spec.authors       = ["Igbanam"]
 
   spec.summary       = "Generate Ruby Data.define value objects from XSD schemas."
   spec.description   = "Parses XSD files and emits Ruby Data.define value objects with runtime validation."
