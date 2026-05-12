@@ -6,13 +6,13 @@ class LoaderTest < Minitest::Test
   FIXTURES = File.expand_path("fixtures/load", __dir__)
 
   def test_load_single_file_returns_document
-    doc = Crucible::Loader.load(File.join(FIXTURES, "included.xsd"))
+    doc = SchemaForge::Loader.load(File.join(FIXTURES, "included.xsd"))
     assert_equal 1, doc.types.size
     assert_equal "Inc", doc.types.first.name
   end
 
   def test_local_include_merges_types
-    doc = Crucible::Loader.load(File.join(FIXTURES, "main.xsd"))
+    doc = SchemaForge::Loader.load(File.join(FIXTURES, "main.xsd"))
     names = doc.types.map(&:name)
     assert_includes names, "Main"
     assert_includes names, "Inc"
@@ -27,7 +27,7 @@ class LoaderTest < Minitest::Test
             '<include schemaLocation="cycle_a.xsd"/><complexType name="B"/></schema>'
     File.write(cycle_a, xsd_a)
     File.write(cycle_b, xsd_b)
-    doc = Crucible::Loader.load(cycle_a)
+    doc = SchemaForge::Loader.load(cycle_a)
     names = doc.types.map(&:name).sort
     assert_equal %w[A B], names
   ensure
@@ -50,7 +50,7 @@ class LoaderTest < Minitest::Test
       </schema>
     XSD
 
-    doc = Crucible::Loader.load(main)
+    doc = SchemaForge::Loader.load(main)
     names = doc.types.map(&:name).sort
     assert_equal %w[Main Other], names
   ensure
@@ -67,7 +67,7 @@ class LoaderTest < Minitest::Test
       headers: { "Content-Type" => "application/xml" }
     )
 
-    doc = Crucible::Loader.load("http://example.org/remote.xsd")
+    doc = SchemaForge::Loader.load("http://example.org/remote.xsd")
     assert_equal "Remote", doc.types.first.name
   ensure
     WebMock.disable! if defined?(WebMock)
@@ -77,8 +77,8 @@ class LoaderTest < Minitest::Test
     require "webmock/minitest"
     WebMock.enable!
 
-    assert_raises(Crucible::FetchError) do
-      Crucible::Loader.load("http://example.org/x.xsd", fetch_remote: false)
+    assert_raises(SchemaForge::FetchError) do
+      SchemaForge::Loader.load("http://example.org/x.xsd", fetch_remote: false)
     end
   ensure
     WebMock.disable! if defined?(WebMock)

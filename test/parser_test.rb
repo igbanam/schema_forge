@@ -4,7 +4,7 @@ require "test_helper"
 
 class ParserTest < Minitest::Test
   def parse(xsd)
-    Crucible::Parser.parse(xsd, base_path: ".")
+    SchemaForge::Parser.parse(xsd, base_path: ".")
   end
 
   def test_empty_schema_returns_document
@@ -13,7 +13,7 @@ class ParserTest < Minitest::Test
               targetNamespace="http://example.org/"/>
     XSD
 
-    assert_kind_of Crucible::Schema::Document, doc
+    assert_kind_of SchemaForge::Schema::Document, doc
     assert_equal "http://example.org/", doc.target_namespace
     assert_equal [], doc.types
     assert_equal [], doc.elements
@@ -38,7 +38,7 @@ class ParserTest < Minitest::Test
   end
 
   def test_malformed_xml_raises_parse_error
-    assert_raises(Crucible::ParseError) { parse("<schema") }
+    assert_raises(SchemaForge::ParseError) { parse("<schema") }
   end
 
   def test_simple_type_with_length_restriction
@@ -53,12 +53,12 @@ class ParserTest < Minitest::Test
     XSD
 
     st = doc.types.first
-    assert_kind_of Crucible::Schema::SimpleType, st
+    assert_kind_of SchemaForge::Schema::SimpleType, st
     assert_equal "MyType1", st.name
     refute st.anonymous
-    assert_kind_of Crucible::Schema::Restriction, st.body
+    assert_kind_of SchemaForge::Schema::Restriction, st.body
     assert_equal "base64Binary", st.body.base.local_name
-    assert_equal Crucible::Parser::XSD_NS, st.body.base.namespace
+    assert_equal SchemaForge::Parser::XSD_NS, st.body.base.namespace
     assert_equal 10, st.body.facets[:length]
   end
 
@@ -121,7 +121,7 @@ class ParserTest < Minitest::Test
     XSD
 
     body = doc.types.first.body
-    assert_kind_of Crucible::Schema::List, body
+    assert_kind_of SchemaForge::Schema::List, body
     assert_equal "string", body.item_type.local_name
   end
 
@@ -135,7 +135,7 @@ class ParserTest < Minitest::Test
     XSD
 
     body = doc.types.first.body
-    assert_kind_of Crucible::Schema::Union, body
+    assert_kind_of SchemaForge::Schema::Union, body
     assert_equal %w[int string], body.member_types.map(&:local_name)
   end
 
@@ -152,13 +152,13 @@ class ParserTest < Minitest::Test
     XSD
 
     ct = doc.types.first
-    assert_kind_of Crucible::Schema::ComplexType, ct
+    assert_kind_of SchemaForge::Schema::ComplexType, ct
     assert_equal "MyType4", ct.name
     seq = ct.content
-    assert_kind_of Crucible::Schema::Sequence, seq
+    assert_kind_of SchemaForge::Schema::Sequence, seq
     assert_equal 2, seq.items.size
     title = seq.items.first
-    assert_kind_of Crucible::Schema::Element, title
+    assert_kind_of SchemaForge::Schema::Element, title
     assert_equal "title", title.name
     assert_equal 1, title.min_occurs
     assert_equal 1, title.max_occurs
@@ -197,7 +197,7 @@ class ParserTest < Minitest::Test
 
     ct = doc.types.first
     ch = ct.content
-    assert_kind_of Crucible::Schema::Choice, ch
+    assert_kind_of SchemaForge::Schema::Choice, ch
     assert_equal 2, ch.items.size
   end
 
@@ -233,7 +233,7 @@ class ParserTest < Minitest::Test
     ct = doc.types.first
     assert_equal :extension, ct.derivation
     assert_equal "string",   ct.base.local_name
-    assert_equal Crucible::Parser::XSD_NS, ct.base.namespace
+    assert_equal SchemaForge::Parser::XSD_NS, ct.base.namespace
     assert_equal 1, ct.attributes.size
     assert_equal "origin", ct.attributes.first.name
     assert_equal :required, ct.attributes.first.use
@@ -264,7 +264,7 @@ class ParserTest < Minitest::Test
     assert_equal "http://example.org/", derived.base.namespace
     assert_equal 1, derived.attributes.size
     assert_equal "cost", derived.attributes.first.name
-    assert_kind_of Crucible::Schema::Sequence, derived.content
+    assert_kind_of SchemaForge::Schema::Sequence, derived.content
   end
 
   def test_top_level_group
@@ -280,7 +280,7 @@ class ParserTest < Minitest::Test
 
     g = doc.groups.first
     assert_equal "myGroup", g.name
-    assert_kind_of Crucible::Schema::Sequence, g.content
+    assert_kind_of SchemaForge::Schema::Sequence, g.content
   end
 
   def test_group_ref_in_sequence
@@ -299,7 +299,7 @@ class ParserTest < Minitest::Test
 
     seq = doc.types.first.content
     ref = seq.items.first
-    assert_kind_of Crucible::Schema::GroupRef, ref
+    assert_kind_of SchemaForge::Schema::GroupRef, ref
     assert_equal "g1", ref.ref.local_name
     assert_equal "http://example.org/", ref.ref.namespace
   end
@@ -334,7 +334,7 @@ class ParserTest < Minitest::Test
     ct = doc.types.first
     refs = ct.attribute_groups
     assert_equal 1, refs.size
-    assert_kind_of Crucible::Schema::AttributeGroupRef, refs.first
+    assert_kind_of SchemaForge::Schema::AttributeGroupRef, refs.first
     assert_equal "ag", refs.first.ref.local_name
   end
 
@@ -352,7 +352,7 @@ class ParserTest < Minitest::Test
     el = doc.elements.first
     assert_equal "TopLevel", el.name
     assert_nil el.type_ref
-    assert_kind_of Crucible::Schema::ComplexType, el.inline_type
+    assert_kind_of SchemaForge::Schema::ComplexType, el.inline_type
     assert el.inline_type.anonymous
   end
 
@@ -375,7 +375,7 @@ class ParserTest < Minitest::Test
     a = doc.types.first.attributes.first
     assert_equal "code", a.name
     assert_nil a.type_ref
-    assert_kind_of Crucible::Schema::SimpleType, a.inline_type
+    assert_kind_of SchemaForge::Schema::SimpleType, a.inline_type
     assert a.inline_type.anonymous
     assert_equal %w[value1 value2], a.inline_type.body.facets[:enumeration]
   end
@@ -392,7 +392,7 @@ class ParserTest < Minitest::Test
     XSD
 
     item = doc.types.first.content.items.first
-    assert_kind_of Crucible::Schema::Any, item
+    assert_kind_of SchemaForge::Schema::Any, item
     assert_equal "##any", item.namespace
     assert_equal "lax",   item.process_contents
   end

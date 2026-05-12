@@ -10,21 +10,21 @@ class IntegrationTest < Minitest::Test
     input  = File.join(FIXTURES, "xsd", "base64.xsd")
     golden = File.join(FIXTURES, "ruby", "base64.rb")
 
-    actual = Crucible.generate_string(input: input, module_name: "Schema")
+    actual = SchemaForge.generate_string(input: input, module_name: "Schema")
     expected = File.read(golden)
     assert_equal expected, actual, diff_msg(expected, actual)
   end
 
   def test_generation_is_deterministic
     input = File.join(FIXTURES, "xsd", "base64.xsd")
-    a = Crucible.generate_string(input: input, module_name: "Schema")
-    b = Crucible.generate_string(input: input, module_name: "Schema")
+    a = SchemaForge.generate_string(input: input, module_name: "Schema")
+    b = SchemaForge.generate_string(input: input, module_name: "Schema")
     assert_equal a, b, "generator output should be byte-identical across runs"
   end
 
   def test_generated_output_parses_as_valid_ruby
     input = File.join(FIXTURES, "xsd", "base64.xsd")
-    src = Crucible.generate_string(input: input, module_name: "Schema")
+    src = SchemaForge.generate_string(input: input, module_name: "Schema")
     Tempfile.create(["base64", ".rb"]) do |f|
       f.write(src)
       f.close

@@ -3,7 +3,7 @@
 require "uri"
 require "net/http"
 
-module Crucible
+module SchemaForge
   class Loader
     Accumulators = Struct.new(:types, :elements, :groups, :attribute_groups)
 

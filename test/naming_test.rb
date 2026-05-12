@@ -3,7 +3,7 @@
 require "test_helper"
 
 class NamingTest < Minitest::Test
-  N = Crucible::Naming
+  N = SchemaForge::Naming
 
   def test_pascal_case
     assert_equal "MyType",   N.pascal_case("myType")

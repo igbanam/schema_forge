@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module Crucible
+module SchemaForge
   module Schema
     Document = Data.define(
       :target_namespace, :namespaces, :types, :elements,

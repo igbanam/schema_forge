@@ -3,12 +3,12 @@
 require "test_helper"
 
 class ResolverTest < Minitest::Test
-  S = Crucible::Schema
+  S = SchemaForge::Schema
 
   def make_doc(types: [], elements: [], groups: [], attribute_groups: [], target_ns: "http://example.org/")
     S::Document.new(
       target_namespace: target_ns,
-      namespaces: { "" => Crucible::Parser::XSD_NS, "t" => target_ns },
+      namespaces: { "" => SchemaForge::Parser::XSD_NS, "t" => target_ns },
       types: types,
       elements: elements,
       groups: groups,
@@ -41,7 +41,7 @@ class ResolverTest < Minitest::Test
     ))
     doc = make_doc(types: [foo, bar])
 
-    resolved = Crucible::Resolver.resolve(doc)
+    resolved = SchemaForge::Resolver.resolve(doc)
     refute_nil resolved
   end
 
@@ -53,23 +53,23 @@ class ResolverTest < Minitest::Test
     ))
     doc = make_doc(types: [bar])
 
-    err = assert_raises(Crucible::ResolveError) { Crucible::Resolver.resolve(doc) }
+    err = assert_raises(SchemaForge::ResolveError) { SchemaForge::Resolver.resolve(doc) }
     assert_match(/Missing/, err.message)
   end
 
   def test_builtin_type_refs_pass
-    ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "string")
+    ref = S::TypeRef.new(namespace: SchemaForge::Parser::XSD_NS, local_name: "string")
     bar = make_complex("Bar", content: S::Sequence.new(
       items: [make_element("f", type_ref: ref)],
       min_occurs: 1, max_occurs: 1
     ))
     doc = make_doc(types: [bar])
 
-    Crucible::Resolver.resolve(doc) # does not raise
+    SchemaForge::Resolver.resolve(doc) # does not raise
   end
 
   def test_promotes_anonymous_simple_type_in_attribute
-    str_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "string")
+    str_ref = S::TypeRef.new(namespace: SchemaForge::Parser::XSD_NS, local_name: "string")
     restriction = S::Restriction.new(base: str_ref, facets: { enumeration: %w[a b] })
     inline = S::SimpleType.new(name: nil, anonymous: true, body: restriction, doc: nil)
     attr = S::Attribute.new(name: "code", type_ref: nil, inline_type: inline,
@@ -77,7 +77,7 @@ class ResolverTest < Minitest::Test
     parent = make_complex("MyType6", attributes: [attr])
     doc = make_doc(types: [parent])
 
-    resolved = Crucible::Resolver.resolve(doc)
+    resolved = SchemaForge::Resolver.resolve(doc)
     promoted = resolved.types.find { |t| t.name == "MyType6_CodeAttr" }
     refute_nil promoted, "expected anonymous type promoted to MyType6_CodeAttr"
     refute promoted.anonymous
@@ -88,7 +88,7 @@ class ResolverTest < Minitest::Test
   end
 
   def test_promotes_anonymous_complex_type_in_top_level_element
-    int_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "int")
+    int_ref = S::TypeRef.new(namespace: SchemaForge::Parser::XSD_NS, local_name: "int")
     inline_attr = S::Attribute.new(name: "x", type_ref: int_ref, inline_type: nil,
                                    use: :optional, default: nil, fixed: nil, doc: nil)
     inline = S::ComplexType.new(name: nil, anonymous: true, base: nil, derivation: nil,
@@ -99,7 +99,7 @@ class ResolverTest < Minitest::Test
                         default: nil, fixed: nil, doc: nil)
     doc = make_doc(elements: [el])
 
-    resolved = Crucible::Resolver.resolve(doc)
+    resolved = SchemaForge::Resolver.resolve(doc)
     promoted = resolved.types.find { |t| t.name == "TopLevel" }
     refute_nil promoted
     refute promoted.anonymous
@@ -109,12 +109,12 @@ class ResolverTest < Minitest::Test
   end
 
   def test_complex_content_extension_flattens_base_attributes
-    int_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "int")
+    int_ref = S::TypeRef.new(namespace: SchemaForge::Parser::XSD_NS, local_name: "int")
     base_attr = S::Attribute.new(name: "id", type_ref: int_ref, inline_type: nil,
                                  use: :optional, default: nil, fixed: nil, doc: nil)
     base = make_complex("Base", attributes: [base_attr])
 
-    dbl_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "double")
+    dbl_ref = S::TypeRef.new(namespace: SchemaForge::Parser::XSD_NS, local_name: "double")
     derived_attr = S::Attribute.new(name: "cost", type_ref: dbl_ref, inline_type: nil,
                                     use: :optional, default: nil, fixed: nil, doc: nil)
     derived = S::ComplexType.new(
@@ -125,14 +125,14 @@ class ResolverTest < Minitest::Test
     )
 
     doc = make_doc(types: [base, derived])
-    resolved = Crucible::Resolver.resolve(doc)
+    resolved = SchemaForge::Resolver.resolve(doc)
     flat = resolved.types.find { |t| t.name == "Derived" }
     names = flat.attributes.map(&:name)
     assert_equal %w[id cost], names
   end
 
   def test_group_ref_expanded_into_sequence
-    str_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "string")
+    str_ref = S::TypeRef.new(namespace: SchemaForge::Parser::XSD_NS, local_name: "string")
     x_elem = S::Element.new(name: "x", type_ref: str_ref, inline_type: nil,
                             min_occurs: 1, max_occurs: 1, nillable: false,
                             default: nil, fixed: nil, doc: nil)
@@ -146,7 +146,7 @@ class ResolverTest < Minitest::Test
       min_occurs: 1, max_occurs: 1
     ))
     doc = make_doc(types: [ct], groups: [g])
-    resolved = Crucible::Resolver.resolve(doc)
+    resolved = SchemaForge::Resolver.resolve(doc)
     flat = resolved.types.find { |t| t.name == "C" }
     items = flat.content.items
     assert_equal 1, items.size
@@ -155,7 +155,7 @@ class ResolverTest < Minitest::Test
   end
 
   def test_attribute_group_ref_expanded_into_complex_type
-    int_ref = S::TypeRef.new(namespace: Crucible::Parser::XSD_NS, local_name: "int")
+    int_ref = S::TypeRef.new(namespace: SchemaForge::Parser::XSD_NS, local_name: "int")
     ag_attr = S::Attribute.new(name: "id", type_ref: int_ref, inline_type: nil,
                                use: :optional, default: nil, fixed: nil, doc: nil)
     ag = S::AttributeGroup.new(name: "ag", attributes: [ag_attr], attribute_groups: [])
@@ -167,7 +167,7 @@ class ResolverTest < Minitest::Test
       content: nil, mixed: false, doc: nil
     )
     doc = make_doc(types: [ct], attribute_groups: [ag])
-    resolved = Crucible::Resolver.resolve(doc)
+    resolved = SchemaForge::Resolver.resolve(doc)
     flat = resolved.types.find { |t| t.name == "C" }
     assert_equal %w[id], flat.attributes.map(&:name)
   end

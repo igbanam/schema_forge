@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module Crucible
+module SchemaForge
   module Hooks
     class Base
       def on_complex_type(_node, _schema)

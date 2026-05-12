@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module Crucible
+module SchemaForge
   module BuiltinTypes
     XSD_NAMESPACE = "http://www.w3.org/2001/XMLSchema"
 

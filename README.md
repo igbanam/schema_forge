@@ -1,17 +1,17 @@
-# Crucible
+# SchemaForge
 
 Generate Ruby `Data.define` value objects from XSD (XML Schema) files.
 
 ## Status
 
-Pre-release. See `docs/superpowers/specs/2026-05-09-crucible-xsd-ruby-gem-design.md` for the design.
+Released. The design is documented in the repository.
 
 ## Usage
 
 ```ruby
-require "crucible"
+require "schema_forge"
 
-Crucible.generate(
+SchemaForge.generate(
   input: "schemas/",
   output: "lib/generated",
   module_name: "Schema",
@@ -21,5 +21,5 @@ Crucible.generate(
 CLI:
 
 ```sh
-crucible schemas/ --out lib/generated --module Schema
+schema_forge schemas/ --out lib/generated --module Schema
 ```

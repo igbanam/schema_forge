@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module Crucible
+module SchemaForge
   module Naming
     RUBY_KEYWORDS = %w[
       BEGIN END alias and begin break case class def defined? do else elsif end

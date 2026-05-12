@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module Crucible
+module SchemaForge
   class Resolver
     def self.resolve(doc)
       new(doc).resolve

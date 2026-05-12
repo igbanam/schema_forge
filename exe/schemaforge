@@ -4,16 +4,16 @@
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 
 require "optparse"
-require "crucible"
+require "schema_forge"
 
-options = { module_name: "Schema", out: "crucible_out", fetch_remote: true }
+options = { module_name: "Schema", out: "schema_forge_out", fetch_remote: true }
 parser = OptionParser.new do |o|
-  o.banner = "Usage: crucible <input> [options]"
-  o.on("--out DIR",       "Output directory (default: crucible_out)") { |v| options[:out] = v }
+  o.banner = "Usage: schemaforge <input> [options]"
+  o.on("--out DIR",       "Output directory (default: schema_forge_out)") { |v| options[:out] = v }
   o.on("--module NAME",   "Module wrapping generated types (default: Schema)") { |v| options[:module_name] = v }
   o.on("--[no-]fetch-remote", "Fetch remote xs:import/include (default: yes)") { |v| options[:fetch_remote] = v }
   o.on("--version", "Print version and exit") do
-    puts Crucible::VERSION
+    puts SchemaForge::VERSION
     exit 0
   end
   o.on("-h", "--help", "Print this help and exit") do
@@ -30,15 +30,15 @@ if input.nil?
 end
 
 begin
-  Crucible.generate(
+  SchemaForge.generate(
     input: input,
     output: options[:out],
     module_name: options[:module_name],
     fetch_remote: options[:fetch_remote]
   )
   puts "done"
-rescue Crucible::Error => e
-  warn "crucible: #{e.message}"
+rescue SchemaForge::Error => e
+  warn "schema_forge: #{e.message}"
   warn "  source: #{e.source}" if e.source
   exit 1
 end

@@ -2,7 +2,7 @@
 
 require "fileutils"
 
-module Crucible
+module SchemaForge
   module Writer
     module_function
 

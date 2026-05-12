@@ -6,7 +6,7 @@ require "tmpdir"
 
 class CliTest < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
-  EXE  = File.join(ROOT, "exe", "crucible")
+  EXE  = File.join(ROOT, "exe", "schema_forge")
 
   def run_cli(*)
     env = { "BUNDLE_GEMFILE" => File.join(ROOT, "Gemfile") }

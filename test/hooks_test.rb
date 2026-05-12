@@ -3,9 +3,9 @@
 require "test_helper"
 
 class HooksTest < Minitest::Test
-  S = Crucible::Schema
+  S = SchemaForge::Schema
 
-  class CountingHook < Crucible::Hooks::Base
+  class CountingHook < SchemaForge::Hooks::Base
     attr_reader :seen
 
     def initialize
@@ -52,13 +52,13 @@ class HooksTest < Minitest::Test
 
   def test_on_generate_called_for_each_type
     hook = CountingHook.new
-    Crucible::Generator.new(module_name: "Schema", hooks: hook).emit(doc_with(complex_type_c))
+    SchemaForge::Generator.new(module_name: "Schema", hooks: hook).emit(doc_with(complex_type_c))
     assert_equal ["C"], hook.seen
   end
 
   def test_on_emit_source_can_transform_output
     hook = CountingHook.new
-    out = Crucible::Generator.new(module_name: "Schema", hooks: hook).emit(doc_with(complex_type_c))
+    out = SchemaForge::Generator.new(module_name: "Schema", hooks: hook).emit(doc_with(complex_type_c))
     assert out.start_with?("#prefix\n")
   end
 end

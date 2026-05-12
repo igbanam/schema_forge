@@ -2,7 +2,7 @@
 
 require "nokogiri"
 
-module Crucible
+module SchemaForge
   class Parser
     XSD_NS = "http://www.w3.org/2001/XMLSchema"
 

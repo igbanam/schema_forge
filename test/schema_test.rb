@@ -3,7 +3,7 @@
 require "test_helper"
 
 class SchemaTest < Minitest::Test
-  S = Crucible::Schema
+  S = SchemaForge::Schema
 
   def test_document_constructed
     doc = S::Document.new(

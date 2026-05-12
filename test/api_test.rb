@@ -24,21 +24,21 @@ class ApiTest < Minitest::Test
   end
 
   def test_generate_string_returns_ruby_source
-    src = Crucible.generate_string(input: @input, module_name: "Schema")
+    src = SchemaForge.generate_string(input: @input, module_name: "Schema")
     assert_includes src, "module Schema"
     assert_includes src, "Tiny"
   end
 
   def test_generate_writes_file
     Dir.mktmpdir do |dir|
-      Crucible.generate(input: @input, output: dir, module_name: "Schema")
+      SchemaForge.generate(input: @input, output: dir, module_name: "Schema")
       assert File.exist?(File.join(dir, "small.rb"))
     end
   end
 
   def test_generate_handles_directory_input
     Dir.mktmpdir do |dir|
-      Crucible.generate(input: FIXTURES, output: dir, module_name: "Schema")
+      SchemaForge.generate(input: FIXTURES, output: dir, module_name: "Schema")
       assert File.exist?(File.join(dir, "small.rb"))
     end
   end

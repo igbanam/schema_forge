@@ -1,18 +1,18 @@
 # frozen_string_literal: true
 
-require_relative "crucible/version"
-require_relative "crucible/errors"
-require_relative "crucible/builtin_types"
-require_relative "crucible/schema"
-require_relative "crucible/parser"
-require_relative "crucible/loader"
-require_relative "crucible/resolver"
-require_relative "crucible/naming"
-require_relative "crucible/hooks"
-require_relative "crucible/generator"
-require_relative "crucible/writer"
+require_relative "schema_forge/version"
+require_relative "schema_forge/errors"
+require_relative "schema_forge/builtin_types"
+require_relative "schema_forge/schema"
+require_relative "schema_forge/parser"
+require_relative "schema_forge/loader"
+require_relative "schema_forge/resolver"
+require_relative "schema_forge/naming"
+require_relative "schema_forge/hooks"
+require_relative "schema_forge/generator"
+require_relative "schema_forge/writer"
 
-module Crucible
+module SchemaForge
   module_function
 
   def generate(input:, output:, module_name: "Schema", hooks: nil, fetch_remote: true)
